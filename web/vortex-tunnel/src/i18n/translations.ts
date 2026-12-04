@@ -122,6 +122,19 @@ export interface TranslationDict {
   footerLeft: string;
   footerRight: string;
   orbitHint: string;
+  hudPause: string;
+  hudPlay: string;
+  hudResetCam: string;
+  hudPausedGpu: string;
+  hudReducedGpu: string;
+  shortcutsBtn: string;
+  shortcutsTitle: string;
+  shortcutTabs: string;
+  shortcutPlayPause: string;
+  shortcutResetCam: string;
+  shortcutLocale: string;
+  shortcutLegend: string;
+  shortcutClose: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -245,6 +258,19 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     footerLeft: "VORTEX CFD AERO v3.0 // Alpine Wind-Tunnel Daylight Telemetry Suite",
     footerRight: "Python 3.12 FastAPI + TypeScript Physics Twin + Three.js WebGL",
     orbitHint: "Drag to orbit | Scroll to zoom",
+    hudPause: "PAUSE",
+    hudPlay: "PLAY",
+    hudResetCam: "RESET",
+    hudPausedGpu: "PAUSED | 0 GPU",
+    hudReducedGpu: "REDUCED | 0 GPU",
+    shortcutsBtn: "KEYS",
+    shortcutsTitle: "TUNNEL KEYBOARD SHORTCUTS",
+    shortcutTabs: "Switch CFD workbench tabs",
+    shortcutPlayPause: "Play / Pause 3D tunnel airflow",
+    shortcutResetCam: "Reset 3D camera smoothly",
+    shortcutLocale: "Toggle EN / VI language",
+    shortcutLegend: "Toggle shortcut legend",
+    shortcutClose: "Close legend",
   },
   vi: {
     brandTitle: "VORTEX CFD AERO",
@@ -366,5 +392,18 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     footerLeft: "VORTEX CFD AERO v3.0 // Bo Cong Cu Ham Gio Khi Dong Hoc",
     footerRight: "Python 3.12 FastAPI + Song Sinh Vat Ly TypeScript + Three.js WebGL",
     orbitHint: "Keo de xoay 3D | Cuon de thu phong",
+    hudPause: "TAM DUNG",
+    hudPlay: "CHAY",
+    hudResetCam: "DAT LAI",
+    hudPausedGpu: "TAM DUNG | 0 GPU",
+    hudReducedGpu: "GIAM CHUYEN DONG | 0 GPU",
+    shortcutsBtn: "PHIM TAT",
+    shortcutsTitle: "PHIM TAT HAM GIO CFD",
+    shortcutTabs: "Chuyen doi 4 tab CFD",
+    shortcutPlayPause: "Tam dung / chay dong khi 3D",
+    shortcutResetCam: "Dat lai goc camera 3D muot",
+    shortcutLocale: "Chuyen doi ngon ngu EN / VI",
+    shortcutLegend: "Bat / tat bang phim tat",
+    shortcutClose: "Dong bang phim tat",
   },
 };

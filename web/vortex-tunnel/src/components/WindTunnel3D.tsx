@@ -3,12 +3,22 @@ import * as THREE from "three";
 import type { AeroEvaluateResult, AeroSetup } from "../physics/aeroPhysics";
 import type { TranslationDict } from "../i18n/translations";
 import { CameraIcon } from "./Icons";
+import {
+  clampFrameDelta,
+  createFpsWindow,
+  recordFpsFrame,
+  shouldRunRenderLoop,
+} from "../utils/studioMotion";
 
 export type CameraMode = "iso" | "diffuser" | "side";
 
 interface WindTunnel3DProps {
   setup: AeroSetup;
   aero: AeroEvaluateResult;
+  paused?: boolean;
+  onTogglePause?: () => void;
+  resetSignal?: number;
+  onResetCamera?: () => void;
   t: TranslationDict;
 }
 
@@ -152,8 +162,17 @@ interface StreamlineItem {
   yOffset: number;
 }
 
-const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
+const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
+  setup,
+  aero,
+  paused = false,
+  onTogglePause,
+  resetSignal = 0,
+  onResetCamera,
+  t,
+}) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const fpsPillRef = useRef<HTMLSpanElement | null>(null);
   const [cameraMode, setCameraMode] = useState<CameraMode>("iso");
   const [showStreamlines, setShowStreamlines] = useState<boolean>(true);
   const [showCpMap, setShowCpMap] = useState<boolean>(true);
@@ -168,6 +187,15 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
     cameraMode,
   });
   stateRef.current = { setup, aero, showStreamlines, showCpMap, cameraMode };
+
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+
+  const labelsRef = useRef({ paused: t.hudPausedGpu, reduced: t.hudReducedGpu });
+  labelsRef.current = { paused: t.hudPausedGpu, reduced: t.hudReducedGpu };
+
+  const syncLoopRef = useRef<(() => void) | null>(null);
+  const renderOnceRef = useRef<(() => void) | null>(null);
 
   const orbitTargetRef = useRef<CameraPreset>({
     ...CAMERA_PRESETS.iso,
@@ -187,7 +215,22 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
       radius: p.radius,
       target: [...p.target] as [number, number, number],
     };
+    renderOnceRef.current?.();
   };
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      handleCameraPreset("iso");
+    }
+  }, [resetSignal]);
+
+  useEffect(() => {
+    syncLoopRef.current?.();
+  }, [paused, t.hudPausedGpu, t.hudReducedGpu]);
+
+  useEffect(() => {
+    renderOnceRef.current?.();
+  }, [setup, aero, showStreamlines, showCpMap]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -657,6 +700,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
       lastY = ev.clientY;
       orbitTargetRef.current.theta -= dx * 0.008;
       orbitTargetRef.current.phi = Math.max(0.32, Math.min(1.49, orbitTargetRef.current.phi - dy * 0.006));
+      if (rafId === null) renderFrame(0, false);
     };
 
     const onPointerUp = (ev: PointerEvent) => {
@@ -669,6 +713,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
     const onWheel = (ev: WheelEvent) => {
       ev.preventDefault();
       orbitTargetRef.current.radius = Math.max(3.6, Math.min(10.5, orbitTargetRef.current.radius + ev.deltaY * 0.004));
+      if (rafId === null) renderFrame(0, false);
     };
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
@@ -683,15 +728,25 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      if (rafId === null) renderFrame(0, false);
     };
     const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
 
-    // ==================== 60 FPS ANIMATION LOOP ====================
-    let rafId = 0;
+    // ==================== 60 / 120 HZ WAVE 9 LIFECYCLE LOOP ====================
+    const reducedMotionQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
+    let prefersReducedMotion = reducedMotionQuery?.matches ?? false;
+    let isDocHidden = typeof document !== "undefined" ? document.hidden : false;
+    let isInViewport = true;
+    let rafId: number | null = null;
     let simTime = 0;
-    let prevTs = performance.now();
+    let prevTs: number | null = null;
     let drsAngleCur = 0;
+    const fpsWindow = createFpsWindow(performance.now());
+    const scratchPt = new THREE.Vector3();
 
     const colCobalt = new THREE.Color("#1D4ED8");
     const colCyan = new THREE.Color("#0891B2");
@@ -699,20 +754,26 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
     const colWhite = new THREE.Color("#F8FAFC");
     const colDrsCyan = new THREE.Color("#0EA5E9");
 
-    const animate = (now: number) => {
-      rafId = window.requestAnimationFrame(animate);
-      const dt = Math.max(0, Math.min(0.05, (now - prevTs) / 1000));
-      prevTs = now;
-      simTime += dt;
+    const setFpsPillState = (text: string, state: "live" | "paused") => {
+      const el = fpsPillRef.current;
+      if (!el) return;
+      el.textContent = text;
+      el.dataset.state = state;
+    };
+
+    const renderFrame = (dt: number, advanceAnim: boolean) => {
+      if (advanceAnim) {
+        simTime += dt;
+      }
 
       const { setup: curSetup, aero: curAero, showStreamlines: visLines, showCpMap: visCp } = stateRef.current;
       const speedNorm = curSetup.speed_kmh / 280.0;
       const stalled = curAero.porpoising_stall_active;
 
-      // Smooth damped camera interpolation
+      // Smooth damped camera interpolation (frame-rate-independent exponential smoothing)
       const curO = orbitCurrentRef.current;
       const tgtO = orbitTargetRef.current;
-      const lerpFactor = 1 - Math.exp(-7 * dt);
+      const lerpFactor = advanceAnim ? 1 - Math.exp(-7 * dt) : 1;
       curO.theta += (tgtO.theta - curO.theta) * lerpFactor;
       curO.phi += (tgtO.phi - curO.phi) * lerpFactor;
       curO.radius += (tgtO.radius - curO.radius) * lerpFactor;
@@ -729,9 +790,11 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
 
       // Ride height + Floor Rake + Live Porpoising Vertical Bounce (< 18 mm!)
       const rideLift = ((curSetup.ride_height_mm - 15.0) / 45.0) * 0.16;
-      const porpoiseBounce = stalled
-        ? Math.sin(simTime * curAero.porpoising_freq_hz * Math.PI * 2) * 0.032
-        : Math.sin(simTime * 3.0) * 0.002;
+      const porpoiseBounce = prefersReducedMotion
+        ? 0
+        : stalled
+          ? Math.sin(simTime * curAero.porpoising_freq_hz * Math.PI * 2) * 0.032
+          : Math.sin(simTime * 3.0) * 0.002;
       chassisGroup.position.y = rideLift + porpoiseBounce;
       chassisGroup.rotation.z = -(curSetup.rake_deg * Math.PI) / 180 * 1.4;
       carRoot.rotation.y = (curSetup.yaw_deg * Math.PI) / 180;
@@ -741,18 +804,20 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
 
       // Rear wing DRS smooth flap actuation
       const drsTargetAngle = curSetup.drs_open ? 0.56 : -0.22 - (curSetup.rear_wing_deg / 24.0) * 0.25;
-      drsAngleCur += (drsTargetAngle - drsAngleCur) * (1 - Math.exp(-10 * dt));
+      drsAngleCur += (drsTargetAngle - drsAngleCur) * (advanceAnim ? 1 - Math.exp(-10 * dt) : 1);
       drsPivot.rotation.z = drsAngleCur;
       rwMain.rotation.z = -0.08 - (curSetup.rear_wing_deg / 24.0) * 0.14;
 
       // Rotate wheels & scroll rolling-road belt stripes proportional to speed
-      const wheelAngularVel = speedNorm * 14.0;
-      for (const w of wheels) {
-        w.rotation.z += wheelAngularVel * dt;
-      }
-      for (const s of stripes) {
-        s.position.x -= speedNorm * 7.5 * dt;
-        if (s.position.x < -5.6) s.position.x += 11.9;
+      if (advanceAnim) {
+        const wheelAngularVel = speedNorm * 14.0;
+        for (const w of wheels) {
+          w.rotation.z += wheelAngularVel * dt;
+        }
+        for (const s of stripes) {
+          s.position.x -= speedNorm * 7.5 * dt;
+          if (s.position.x < -5.6) s.position.x += 11.9;
+        }
       }
 
       // Live Cp Surface Pressure Map tinting (crisp Cobalt -> Suction Cyan -> Stall Crimson, zero muddy violet)
@@ -786,15 +851,14 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
           const rawPhase = item.basePhase + simTime * (0.42 * speedNorm);
           const wrapped = ((rawPhase % 1.0) + 1.0) % 1.0;
           const tVal = Math.max(0.0005, Math.min(0.9995, wrapped));
-          const pos = item.curve.getPointAt(tVal);
-          if (!pos) continue;
+          item.curve.getPointAt(tVal, scratchPt);
           if (item.zone === "underfloor" && stalled) {
-            pos.y += Math.sin(simTime * 22 + tVal * 16) * 0.045;
+            scratchPt.y += Math.sin(simTime * 22 + tVal * 16) * 0.045;
           }
-          if (item.zone === "drs" && curSetup.drs_open && pos.x < -2.0) {
-            pos.y -= (Math.abs(pos.x + 2.0) / 2.0) * 0.28;
+          if (item.zone === "drs" && curSetup.drs_open && scratchPt.x < -2.0) {
+            scratchPt.y -= (Math.abs(scratchPt.x + 2.0) / 2.0) * 0.28;
           }
-          item.tracer.position.copy(pos);
+          item.tracer.position.copy(scratchPt);
 
           const lineMat = item.line.material as THREE.LineBasicMaterial;
           const tracerMat = item.tracer.material as THREE.MeshBasicMaterial;
@@ -818,10 +882,102 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    const animate = (now: number) => {
+      if (
+        !shouldRunRenderLoop({
+          hidden: isDocHidden,
+          inViewport: isInViewport,
+          userPaused: pausedRef.current,
+          reducedMotion: prefersReducedMotion,
+        })
+      ) {
+        rafId = null;
+        prevTs = null;
+        return;
+      }
+      rafId = window.requestAnimationFrame(animate);
+      const dt = prevTs === null ? 0 : Math.min(clampFrameDelta(now, prevTs, 0.05), 0.05);
+      prevTs = now;
+
+      renderFrame(dt, true);
+
+      const fpsText = recordFpsFrame(fpsWindow, now, 500);
+      if (fpsText) {
+        setFpsPillState(fpsText, "live");
+      }
+    };
+
+    const syncLoop = () => {
+      const active = shouldRunRenderLoop({
+        hidden: isDocHidden,
+        inViewport: isInViewport,
+        userPaused: pausedRef.current,
+        reducedMotion: prefersReducedMotion,
+      });
+      if (active) {
+        if (rafId === null) {
+          prevTs = null;
+          fpsWindow.frames = 0;
+          fpsWindow.windowStartMs = performance.now();
+          setFpsPillState(`${fpsWindow.lastFps} FPS | ${fpsWindow.lastFrameMs.toFixed(1)} ms`, "live");
+          rafId = window.requestAnimationFrame(animate);
+        }
+      } else {
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        prevTs = null;
+        setFpsPillState(prefersReducedMotion ? labelsRef.current.reduced : labelsRef.current.paused, "paused");
+        if (!isDocHidden && isInViewport) {
+          renderFrame(0, false);
+        }
+      }
+    };
+
+    syncLoopRef.current = syncLoop;
+    renderOnceRef.current = () => {
+      if (rafId === null && !isDocHidden && isInViewport) {
+        renderFrame(0, false);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isDocHidden = document.hidden;
+      syncLoop();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[entries.length - 1];
+          if (!entry) return;
+          isInViewport = entry.isIntersecting;
+          syncLoop();
+        },
+        { threshold: 0.05 },
+      );
+      intersectionObserver.observe(container);
+    }
+
+    const onReducedMotionChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotion = ev.matches;
+      syncLoop();
+    };
+    reducedMotionQuery?.addEventListener("change", onReducedMotionChange);
+
+    renderFrame(0, false);
+    syncLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      syncLoopRef.current = null;
+      renderOnceRef.current = null;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      intersectionObserver?.disconnect();
+      reducedMotionQuery?.removeEventListener("change", onReducedMotionChange);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
@@ -887,6 +1043,39 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
           >
             {t.toggleCpMap}
           </button>
+          {onTogglePause && (
+            <button
+              type="button"
+              className={`hud-chip ${paused ? "hud-chip-on" : ""}`}
+              onClick={onTogglePause}
+              aria-pressed={paused}
+              title="Space"
+            >
+              {paused ? t.hudPlay : t.hudPause}
+            </button>
+          )}
+          <button
+            type="button"
+            className="hud-chip"
+            onClick={() => {
+              handleCameraPreset("iso");
+              onResetCamera?.();
+            }}
+            title="R"
+          >
+            {t.hudResetCam}
+          </button>
+          {!webglFailed && (
+            <span
+              ref={fpsPillRef}
+              className="stage-fps-pill"
+              data-testid="stage-fps-pill"
+              data-state="live"
+              aria-live="off"
+            >
+              60 FPS | 16.7 ms
+            </span>
+          )}
           <span className="renderer-badge">{webglFailed ? t.svgFallbackMode : t.webglMode}</span>
         </div>
       </div>

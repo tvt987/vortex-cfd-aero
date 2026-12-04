@@ -23,6 +23,7 @@
   --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --ease-studio: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 *,
@@ -40,6 +41,7 @@ body {
   font-family: var(--font-display);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   max-width: 100%;
 }
 
@@ -1369,5 +1371,177 @@ body {
   }
   .orbit-hint-text {
     display: none;
+  }
+}
+
+/* ==================== WAVE 9 VIP PRO ULTRA SMOOTHNESS & SHORTCUTS ==================== */
+.drs-quick-btn,
+.lang-btn,
+.tab-btn,
+.hud-btn,
+.hud-chip,
+.preset-btn,
+.shortcut-trigger-btn,
+.shortcut-close-btn {
+  transition:
+    background-color 180ms var(--ease-studio),
+    border-color 180ms var(--ease-studio),
+    color 180ms var(--ease-studio),
+    transform 180ms var(--ease-studio),
+    box-shadow 180ms var(--ease-studio);
+}
+
+.workbench-stack > :not(.tunnel-viewport-card),
+.app-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+.table-scroll,
+.csv-preview-box {
+  overscroll-behavior: contain;
+}
+
+.stage-fps-pill {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--cyan-soft);
+  border: 1px solid rgba(8, 145, 178, 0.35);
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.stage-fps-pill[data-state="paused"] {
+  background: var(--amber-soft);
+  border-color: rgba(217, 119, 6, 0.4);
+  color: var(--amber);
+}
+
+.shortcut-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-crisp);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.shortcut-trigger-btn:hover,
+.shortcut-trigger-active {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+  background: var(--cobalt-soft);
+}
+
+.shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--cobalt);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.shortcut-legend-popover {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shortcut-legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-crisp);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cobalt);
+}
+
+.shortcut-close-btn {
+  appearance: none;
+  cursor: pointer;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border-crisp);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.shortcut-close-btn:hover {
+  border-color: var(--cobalt);
+  color: var(--cobalt);
+}
+
+.shortcut-legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.shortcut-legend-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--ink-secondary);
+}
+
+@media print {
+  .workbench-stack > :not(.tunnel-viewport-card),
+  .app-footer {
+    content-visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

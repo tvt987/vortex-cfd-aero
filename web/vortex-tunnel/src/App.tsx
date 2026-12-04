@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from "react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
   AERO_PRESETS,
   BASELINE_SETUP,
@@ -13,6 +13,7 @@ import {
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
 import { CpProfileChart } from "./components/CpProfileChart";
 import { AlertTriangleIcon, GlobeIcon, SlidersIcon, WindStreamIcon } from "./components/Icons";
+import { resolveStudioShortcut } from "./utils/studioMotion";
 
 const WindTunnel3D = lazy(() => import("./components/WindTunnel3D"));
 const DragPolarTab = lazy(() => import("./components/DragPolarTab"));
@@ -20,11 +21,40 @@ const LapSimTab = lazy(() => import("./components/LapSimTab"));
 const FiaExportTab = lazy(() => import("./components/FiaExportTab"));
 
 type TabId = "tunnel" | "polar" | "lapsim" | "fia";
+const WORKBENCH_TABS: TabId[] = ["tunnel", "polar", "lapsim", "fia"];
 
 const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>("en");
   const [activeTab, setActiveTab] = useState<TabId>("tunnel");
+  const [simPaused, setSimPaused] = useState<boolean>(false);
+  const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
   const [setup, setSetup] = useState<AeroSetup>(BASELINE_SETUP);
+
+  // Wave 9 VIP Pro Studio Keyboard Shortcuts (1-4 tabs, Space play/pause, R reset camera, L EN/VI, ? legend)
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const action = resolveStudioShortcut(ev, WORKBENCH_TABS.length);
+      if (!action) return;
+      if (action.type === "tab") {
+        setActiveTab(WORKBENCH_TABS[action.index]);
+      } else if (action.type === "togglePlay") {
+        ev.preventDefault();
+        setSimPaused((prev) => !prev);
+      } else if (action.type === "resetCamera") {
+        setCameraResetSeq((n) => n + 1);
+      } else if (action.type === "toggleLocale") {
+        setLang((prev) => (prev === "en" ? "vi" : "en"));
+      } else if (action.type === "toggleHelp") {
+        ev.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (action.type === "closeHelp") {
+        setShowShortcuts(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [selectedCircuit, setSelectedCircuit] = useState<CircuitId>("silverstone");
   const [teamName, setTeamName] = useState<string>("Vortex Works Aero Division");
   const [sessionLabel, setSessionLabel] = useState<string>("FP2-AERO-BASELINE");
@@ -104,6 +134,17 @@ const App: React.FC = () => {
               onClick={() => updateField("drs_open", !setup.drs_open)}
             >
               {setup.drs_open ? t.drsOpenLabel : t.drsClosedLabel}
+            </button>
+            <button
+              type="button"
+              className={`shortcut-trigger-btn ${showShortcuts ? "shortcut-trigger-active" : ""}`}
+              aria-expanded={showShortcuts}
+              aria-label={t.shortcutsTitle}
+              onClick={() => setShowShortcuts((v) => !v)}
+              title="?"
+            >
+              <span className="shortcut-kbd">?</span>
+              <span>{t.shortcutsBtn}</span>
             </button>
             <div className="lang-switch" role="group" aria-label="Language switcher">
               <GlobeIcon size={14} className="lang-icon" />
@@ -370,7 +411,15 @@ const App: React.FC = () => {
             <Suspense fallback={<div className="lazy-fallback">{t.loadingModule}</div>}>
               {activeTab === "tunnel" && (
                 <div className="workbench-stack">
-                  <WindTunnel3D setup={setup} aero={aero} t={t} />
+                  <WindTunnel3D
+                    setup={setup}
+                    aero={aero}
+                    paused={simPaused}
+                    onTogglePause={() => setSimPaused((v) => !v)}
+                    resetSignal={cameraResetSeq}
+                    onResetCamera={() => setCameraResetSeq((n) => n + 1)}
+                    t={t}
+                  />
                   <CpProfileChart aero={aero} t={t} />
                 </div>
               )}
@@ -413,6 +462,49 @@ const App: React.FC = () => {
           <span>{t.footerRight}</span>
         </div>
       </footer>
+
+      {showShortcuts && (
+        <aside
+          className="shortcut-legend-popover"
+          role="dialog"
+          aria-label={t.shortcutsTitle}
+          data-testid="shortcut-legend"
+        >
+          <div className="shortcut-legend-head">
+            <span>{t.shortcutsTitle}</span>
+            <button
+              type="button"
+              className="shortcut-close-btn"
+              onClick={() => setShowShortcuts(false)}
+              aria-label={t.shortcutClose}
+            >
+              ESC
+            </button>
+          </div>
+          <ul className="shortcut-legend-list">
+            <li>
+              <kbd className="shortcut-kbd">1-4</kbd>
+              <span>{t.shortcutTabs}</span>
+            </li>
+            <li>
+              <kbd className="shortcut-kbd">Space</kbd>
+              <span>{t.shortcutPlayPause}</span>
+            </li>
+            <li>
+              <kbd className="shortcut-kbd">R</kbd>
+              <span>{t.shortcutResetCam}</span>
+            </li>
+            <li>
+              <kbd className="shortcut-kbd">L</kbd>
+              <span>{t.shortcutLocale}</span>
+            </li>
+            <li>
+              <kbd className="shortcut-kbd">?</kbd>
+              <span>{t.shortcutLegend}</span>
+            </li>
+          </ul>
+        </aside>
+      )}
     </div>
   );
 };
