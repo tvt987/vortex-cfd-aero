@@ -169,8 +169,14 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
   });
   stateRef.current = { setup, aero, showStreamlines, showCpMap, cameraMode };
 
-  const orbitTargetRef = useRef<CameraPreset>({ ...CAMERA_PRESETS.iso });
-  const orbitCurrentRef = useRef<CameraPreset>({ ...CAMERA_PRESETS.iso });
+  const orbitTargetRef = useRef<CameraPreset>({
+    ...CAMERA_PRESETS.iso,
+    target: [...CAMERA_PRESETS.iso.target] as [number, number, number],
+  });
+  const orbitCurrentRef = useRef<CameraPreset>({
+    ...CAMERA_PRESETS.iso,
+    target: [...CAMERA_PRESETS.iso.target] as [number, number, number],
+  });
 
   const handleCameraPreset = (mode: CameraMode) => {
     setCameraMode(mode);
@@ -695,7 +701,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
 
     const animate = (now: number) => {
       rafId = window.requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - prevTs) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - prevTs) / 1000));
       prevTs = now;
       simTime += dt;
 
@@ -749,13 +755,13 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
         if (s.position.x < -5.6) s.position.x += 11.9;
       }
 
-      // Live Cp Surface Pressure Map tinting
+      // Live Cp Surface Pressure Map tinting (crisp Cobalt -> Suction Cyan -> Stall Crimson, zero muddy violet)
       const suctionStrength = Math.min(1, Math.abs(curAero.underfloor_suction_cp_min) / 3.0);
       if (visCp) {
-        fwMat.color.lerpColors(colCobalt, colCrimson, curSetup.front_wing_deg / 24.0);
+        fwMat.color.copy(curSetup.front_wing_deg > 14 ? colCrimson : colCobalt);
         sidepodMat.color.lerpColors(colCobalt, colCyan, suctionStrength);
         diffuserMat.color.copy(stalled ? colCrimson : colCyan);
-        rwMainMat.color.lerpColors(colCobalt, colCrimson, curSetup.rear_wing_deg / 30.0);
+        rwMainMat.color.copy(curSetup.rear_wing_deg > 19 ? colCrimson : colCobalt);
         drsFlapMat.color.copy(curSetup.drs_open ? colDrsCyan : colCobalt);
         bodyBaseMat.color.set("#F4F8FC");
       } else {
@@ -777,8 +783,11 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({ setup, aero, t }) => {
       streamlinesGroup.visible = visLines;
       if (visLines) {
         for (const item of streamlineItems) {
-          const tVal = (item.basePhase + simTime * (0.42 * speedNorm)) % 1.0;
+          const rawPhase = item.basePhase + simTime * (0.42 * speedNorm);
+          const wrapped = ((rawPhase % 1.0) + 1.0) % 1.0;
+          const tVal = Math.max(0.0005, Math.min(0.9995, wrapped));
           const pos = item.curve.getPointAt(tVal);
+          if (!pos) continue;
           if (item.zone === "underfloor" && stalled) {
             pos.y += Math.sin(simTime * 22 + tVal * 16) * 0.045;
           }

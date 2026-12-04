@@ -143,7 +143,7 @@ const DragPolarTab: React.FC<DragPolarTabProps> = ({ polar, t }) => {
               <polyline fill="none" stroke="#1D4ED8" strokeWidth="2.8" points={closedPts} />
               <polyline fill="none" stroke="#0891B2" strokeWidth="2.4" strokeDasharray="7 4" points={drsPts} />
 
-              {/* Optimal L/D marker */}
+              {/* Optimal L/D marker with clean non-overlapping pill callout */}
               <circle
                 cx={mapCdX(opt.cd_closed)}
                 cy={mapClY(opt.cl_closed)}
@@ -152,9 +152,20 @@ const DragPolarTab: React.FC<DragPolarTabProps> = ({ polar, t }) => {
                 stroke="#FFFFFF"
                 strokeWidth="2"
               />
+              <rect
+                x={Math.max(pPadL + 4, mapCdX(opt.cd_closed) - 18)}
+                y={Math.max(pPadT + 4, mapClY(opt.cl_closed) - 34)}
+                width="174"
+                height="18"
+                rx="4"
+                fill="#FFFFFF"
+                fillOpacity="0.92"
+                stroke="#A7F3D0"
+                strokeWidth="1"
+              />
               <text
-                x={mapCdX(opt.cd_closed) + 8}
-                y={mapClY(opt.cl_closed) - 8}
+                x={Math.max(pPadL + 10, mapCdX(opt.cd_closed) - 12)}
+                y={Math.max(pPadT + 16, mapClY(opt.cl_closed) - 21)}
                 className="svg-callout-label"
                 fill="#059669"
               >
