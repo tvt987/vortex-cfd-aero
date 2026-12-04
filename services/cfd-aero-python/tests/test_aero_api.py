@@ -17,7 +17,7 @@ def test_health_endpoint_ok() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["service"] == "vortex-cfd-aero"
-    assert body["version"] == "3.0.0"
+    assert body["version"] == "4.0.0"
     assert "timestamp" in body
 
 
@@ -28,7 +28,10 @@ def test_openapi_schema_exposes_all_v1_endpoints() -> None:
     for expected in (
         "/health",
         "/api/v1/aero/evaluate",
+        "/api/v1/aero/components",
+        "/api/v1/aero/pitot-probe",
         "/api/v1/aero/drag-polar",
+        "/api/v1/aero/optimize",
         "/api/v1/aero/lap-sim",
         "/api/v1/aero/export-setup",
     ):
@@ -160,7 +163,7 @@ def test_export_setup_endpoint_warn_on_high_rake() -> None:
         {"rear_wing_deg": 25.0},
         {"rake_deg": 3.0},
         {"air_density": 0.8},
-        {"yaw_deg": 12.0},
+        {"yaw_deg": 15.0},
         {"frontal_area_m2": 1.0},
     ],
 )
@@ -189,3 +192,37 @@ def test_cors_allows_github_pages_origin() -> None:
     )
     assert resp.status_code == 200
     assert resp.headers.get("access-control-allow-origin") == "https://tvt987.github.io"
+
+
+def test_components_endpoint_conserves_cl_and_cd() -> None:
+    resp = client.post("/api/v1/aero/components", json={"speed_kmh": 290.0, "ride_height_mm": 21.0})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["components"]) == 6
+    assert math.isclose(sum(c["cl_contrib"] for c in data["components"]), data["total_cl"], abs_tol=1e-3)
+    assert math.isclose(sum(c["cd_contrib"] for c in data["components"]), data["total_cd"], abs_tol=1e-3)
+
+
+def test_pitot_probe_endpoint_venturi_and_vortex() -> None:
+    resp = client.post(
+        "/api/v1/aero/pitot-probe",
+        json={"speed_kmh": 280.0, "ride_height_mm": 22.0, "x_m": -0.1, "y_m": 0.08, "z_m": 0.32},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["wake_zone"] == "VENTURI_JET"
+    assert data["velocity_ratio"] > 1.2
+    assert data["local_cp"] < -0.8
+
+
+def test_optimize_endpoint_returns_feasible_pareto_frontier() -> None:
+    resp = client.post(
+        "/api/v1/aero/optimize",
+        json={"circuit_id": "silverstone", "objective": "MAX_LD", "balance_min_pct": 43.5, "balance_max_pct": 46.5},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["feasible_count"] > 10
+    assert len(data["pareto_frontier"]) >= 3
+    assert 43.5 <= data["optimal_aero"]["front_balance_pct"] <= 46.5
+    assert data["optimal_aero"]["porpoising_stall_active"] is False

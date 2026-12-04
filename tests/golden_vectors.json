@@ -1,0 +1,492 @@
+{
+  "version": "4.0.0",
+  "evaluate_vectors": [
+    {
+      "id": "baseline_silverstone",
+      "circuit_id": "silverstone",
+      "setup": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 3705.25,
+        "cl_total": 3.8746,
+        "cd_total": 1.036,
+        "l_over_d": 3.7401,
+        "downforce_n": 21247.66,
+        "drag_n": 5681.05,
+        "front_balance_pct": 45.54,
+        "porpoising_index": 0.0,
+        "porpoising_stall_active": false,
+        "underfloor_suction_cp_min": -2.313,
+        "stall_regime": "OPTIMAL_GROUND_EFFECT",
+        "predicted_lap_s": 87.21,
+        "vmax_kmh": 319.2,
+        "certificate_id": "FIA-VTX-SIL-07409FFA",
+        "setup_fingerprint_sha256": "07409ffac5e4870e67ba3c269751e63b1956b03080409ed23f77655c922f92fe",
+        "fia_overall_status": "PASS",
+        "component_cl_sum": 3.8746,
+        "component_cd_sum": 1.0359,
+        "venturi_floor_cl": 1.2196,
+        "rear_wing_cd": 0.2529
+      }
+    },
+    {
+      "id": "monaco_max_df",
+      "circuit_id": "monaco",
+      "setup": {
+        "speed_kmh": 195.0,
+        "ride_height_mm": 22.0,
+        "front_wing_deg": 15.5,
+        "rear_wing_deg": 21.0,
+        "rake_deg": 1.3,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 1.5,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 1797.09,
+        "cl_total": 4.4581,
+        "cd_total": 1.3338,
+        "l_over_d": 3.3425,
+        "downforce_n": 11857.29,
+        "drag_n": 3547.43,
+        "front_balance_pct": 45.05,
+        "porpoising_index": 4.33,
+        "porpoising_stall_active": false,
+        "underfloor_suction_cp_min": -2.521,
+        "stall_regime": "PEAK_SUCTION_MARGIN",
+        "predicted_lap_s": 70.271,
+        "vmax_kmh": 293.5,
+        "certificate_id": "FIA-VTX-MON-A1AC8CD7",
+        "setup_fingerprint_sha256": "a1ac8cd78582ee2b8f1947480ccac94cc54915ddb5804b778e30395deaf1973f",
+        "fia_overall_status": "PASS",
+        "component_cl_sum": 4.458,
+        "component_cd_sum": 1.3338,
+        "venturi_floor_cl": 1.3145,
+        "rear_wing_cd": 0.3523
+      }
+    },
+    {
+      "id": "monza_low_drag_drs",
+      "circuit_id": "monza",
+      "setup": {
+        "speed_kmh": 342.0,
+        "ride_height_mm": 21.5,
+        "front_wing_deg": 3.5,
+        "rear_wing_deg": 4.0,
+        "rake_deg": 0.6,
+        "drs_open": true,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 5527.81,
+        "cl_total": 2.975,
+        "cd_total": 0.6571,
+        "l_over_d": 4.5272,
+        "downforce_n": 24338.89,
+        "drag_n": 5376.11,
+        "front_balance_pct": 54.02,
+        "porpoising_index": 10.7,
+        "porpoising_stall_active": false,
+        "underfloor_suction_cp_min": -2.439,
+        "stall_regime": "PEAK_SUCTION_MARGIN",
+        "predicted_lap_s": 79.354,
+        "vmax_kmh": 371.2,
+        "certificate_id": "FIA-VTX-MON-1343C7BE",
+        "setup_fingerprint_sha256": "1343c7be6321da78552cd0c2f1fd117f31dec9b7c1905b0403491b9203d9da02",
+        "fia_overall_status": "FAIL",
+        "component_cl_sum": 2.9751,
+        "component_cd_sum": 0.657,
+        "venturi_floor_cl": 1.2947,
+        "rear_wing_cd": 0.0698
+      }
+    },
+    {
+      "id": "active_aero_x_mode",
+      "circuit_id": "monza",
+      "setup": {
+        "speed_kmh": 348.0,
+        "ride_height_mm": 23.0,
+        "front_wing_deg": 2.5,
+        "rear_wing_deg": 3.0,
+        "rake_deg": 0.45,
+        "drs_open": true,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 5723.47,
+        "cl_total": 2.8051,
+        "cd_total": 0.6084,
+        "l_over_d": 4.6106,
+        "downforce_n": 23761.52,
+        "drag_n": 5153.71,
+        "front_balance_pct": 54.18,
+        "porpoising_index": 2.06,
+        "porpoising_stall_active": false,
+        "underfloor_suction_cp_min": -2.317,
+        "stall_regime": "OPTIMAL_GROUND_EFFECT",
+        "predicted_lap_s": 79.023,
+        "vmax_kmh": 380.8,
+        "certificate_id": "FIA-VTX-MON-CC2D033E",
+        "setup_fingerprint_sha256": "cc2d033e99bf138ff3f3200d9ef15e4a8da4a7d1a738d1c6bccfce480ad0f008",
+        "fia_overall_status": "FAIL",
+        "component_cl_sum": 2.8051,
+        "component_cd_sum": 0.6085,
+        "venturi_floor_cl": 1.2224,
+        "rear_wing_cd": 0.0638
+      }
+    },
+    {
+      "id": "porpoising_stall_16mm",
+      "circuit_id": "silverstone",
+      "setup": {
+        "speed_kmh": 310.0,
+        "ride_height_mm": 16.0,
+        "front_wing_deg": 9.0,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 4541.76,
+        "cl_total": 3.7293,
+        "cd_total": 1.0366,
+        "l_over_d": 3.5978,
+        "downforce_n": 25067.9,
+        "drag_n": 6967.66,
+        "front_balance_pct": 47.42,
+        "porpoising_index": 87.33,
+        "porpoising_stall_active": true,
+        "underfloor_suction_cp_min": -1.507,
+        "stall_regime": "VENTURI_STALL_PORPOISING",
+        "predicted_lap_s": 95.262,
+        "vmax_kmh": 319.1,
+        "certificate_id": "FIA-VTX-SIL-5C398388",
+        "setup_fingerprint_sha256": "5c398388884d2d2794a163c79d4e0a0800e528fd492a247520f140e4cf2e369f",
+        "fia_overall_status": "FAIL",
+        "component_cl_sum": 3.7292,
+        "component_cd_sum": 1.0366,
+        "venturi_floor_cl": 1.1079,
+        "rear_wing_cd": 0.2438
+      }
+    },
+    {
+      "id": "high_yaw_11_5_deg",
+      "circuit_id": "silverstone",
+      "setup": {
+        "speed_kmh": 225.0,
+        "ride_height_mm": 20.0,
+        "front_wing_deg": 12.0,
+        "rear_wing_deg": 15.0,
+        "rake_deg": 1.1,
+        "drs_open": false,
+        "air_density": 1.2,
+        "yaw_deg": 11.5,
+        "frontal_area_m2": 1.48
+      },
+      "expected": {
+        "dynamic_pressure_pa": 2343.75,
+        "cl_total": 3.6759,
+        "cd_total": 1.1211,
+        "l_over_d": 3.2787,
+        "downforce_n": 12750.65,
+        "drag_n": 3888.88,
+        "front_balance_pct": 45.57,
+        "porpoising_index": 17.38,
+        "porpoising_stall_active": false,
+        "underfloor_suction_cp_min": -2.638,
+        "stall_regime": "PEAK_SUCTION_MARGIN",
+        "predicted_lap_s": 89.926,
+        "vmax_kmh": 313.1,
+        "certificate_id": "FIA-VTX-SIL-F57C2E76",
+        "setup_fingerprint_sha256": "f57c2e76528780e2230dc1de11376e11c877ed932f5487661bc72178be0e3efc",
+        "fia_overall_status": "PASS",
+        "component_cl_sum": 3.6759,
+        "component_cd_sum": 1.1211,
+        "venturi_floor_cl": 1.1845,
+        "rear_wing_cd": 0.2695
+      }
+    }
+  ],
+  "pitot_vectors": [
+    {
+      "id": "venturi_throat_attached",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -0.1,
+        "y_m": 0.08,
+        "z_m": 0.32
+      },
+      "expected": {
+        "local_velocity_ms": 115.26,
+        "velocity_ratio": 1.4819,
+        "local_cp": -1.196,
+        "total_pressure_loss_pa": 2.63,
+        "turbulence_intensity_pct": 0.68,
+        "vorticity_s_inv": 25.93,
+        "wake_zone": "VENTURI_JET"
+      }
+    },
+    {
+      "id": "venturi_throat_stalled",
+      "request": {
+        "speed_kmh": 310.0,
+        "ride_height_mm": 16.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -0.1,
+        "y_m": 0.07,
+        "z_m": 0.32
+      },
+      "expected": {
+        "local_velocity_ms": 89.759,
+        "velocity_ratio": 1.0424,
+        "local_cp": -0.215,
+        "total_pressure_loss_pa": 2342.77,
+        "turbulence_intensity_pct": 12.34,
+        "vorticity_s_inv": 86.26,
+        "wake_zone": "STALL_TURBULENCE"
+      }
+    },
+    {
+      "id": "rear_wingtip_vortex_closed",
+      "request": {
+        "speed_kmh": 290.0,
+        "ride_height_mm": 22.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -2.45,
+        "y_m": 0.9,
+        "z_m": 0.56
+      },
+      "expected": {
+        "local_velocity_ms": 66.366,
+        "velocity_ratio": 0.8238,
+        "local_cp": 0.28,
+        "total_pressure_loss_pa": 652.01,
+        "turbulence_intensity_pct": 11.74,
+        "vorticity_s_inv": 212.66,
+        "wake_zone": "WINGTIP_VORTEX"
+      }
+    },
+    {
+      "id": "rear_wingtip_vortex_drs",
+      "request": {
+        "speed_kmh": 335.0,
+        "ride_height_mm": 22.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": true,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -2.45,
+        "y_m": 0.78,
+        "z_m": 0.56
+      },
+      "expected": {
+        "local_velocity_ms": 82.456,
+        "velocity_ratio": 0.8861,
+        "local_cp": 0.171,
+        "total_pressure_loss_pa": 921.39,
+        "turbulence_intensity_pct": 8.29,
+        "vorticity_s_inv": 154.34,
+        "wake_zone": "WINGTIP_VORTEX"
+      }
+    },
+    {
+      "id": "diffuser_upwash_wake",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 21.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -2.05,
+        "y_m": 0.34,
+        "z_m": 0.0
+      },
+      "expected": {
+        "local_velocity_ms": 65.331,
+        "velocity_ratio": 0.84,
+        "local_cp": 0.248,
+        "total_pressure_loss_pa": 681.77,
+        "turbulence_intensity_pct": 10.15,
+        "vorticity_s_inv": 86.67,
+        "wake_zone": "DIFFUSER_UPWASH"
+      }
+    },
+    {
+      "id": "tire_wake_left",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "x_m": -0.4,
+        "y_m": 0.36,
+        "z_m": -0.85
+      },
+      "expected": {
+        "local_velocity_ms": 65.219,
+        "velocity_ratio": 0.8385,
+        "local_cp": 0.25,
+        "total_pressure_loss_pa": 688.08,
+        "turbulence_intensity_pct": 7.54,
+        "vorticity_s_inv": 32.86,
+        "wake_zone": "TIRE_WAKE"
+      }
+    }
+  ],
+  "optimize_vectors": [
+    {
+      "id": "silverstone_max_ld",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "circuit_id": "silverstone",
+        "objective": "MAX_LD",
+        "balance_min_pct": 43.5,
+        "balance_max_pct": 46.5,
+        "min_ride_height_mm": 18.5,
+        "max_porpoising_index": 38.0,
+        "min_cl": 2.5,
+        "max_cd": 1.35
+      },
+      "expected": {
+        "feasible_count": 303,
+        "evaluated_count": 1344,
+        "optimal_front_wing_deg": 2.0,
+        "optimal_rear_wing_deg": 2.0,
+        "optimal_ride_height_mm": 30.0,
+        "optimal_rake_deg": 1.7,
+        "optimal_cl": 3.0391,
+        "optimal_cd": 0.7203,
+        "optimal_l_over_d": 4.2196,
+        "optimal_lap_s": 87.402,
+        "pareto_count": 14
+      }
+    },
+    {
+      "id": "monaco_max_df",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "circuit_id": "monaco",
+        "objective": "MAX_DOWNFORCE",
+        "balance_min_pct": 43.0,
+        "balance_max_pct": 47.0,
+        "min_ride_height_mm": 19.0,
+        "max_porpoising_index": 40.0,
+        "min_cl": 3.5,
+        "max_cd": 1.55
+      },
+      "expected": {
+        "feasible_count": 478,
+        "evaluated_count": 1344,
+        "optimal_front_wing_deg": 17.0,
+        "optimal_rear_wing_deg": 23.0,
+        "optimal_ride_height_mm": 19.0,
+        "optimal_rake_deg": 1.7,
+        "optimal_cl": 4.9094,
+        "optimal_cd": 1.4956,
+        "optimal_l_over_d": 3.2825,
+        "optimal_lap_s": 69.123,
+        "pareto_count": 14
+      }
+    },
+    {
+      "id": "monza_min_lap",
+      "request": {
+        "speed_kmh": 280.0,
+        "ride_height_mm": 24.0,
+        "front_wing_deg": 8.5,
+        "rear_wing_deg": 12.0,
+        "rake_deg": 0.8,
+        "drs_open": false,
+        "air_density": 1.225,
+        "yaw_deg": 0.0,
+        "frontal_area_m2": 1.48,
+        "circuit_id": "monza",
+        "objective": "MIN_LAP_TIME",
+        "balance_min_pct": 43.0,
+        "balance_max_pct": 47.0,
+        "min_ride_height_mm": 19.0,
+        "max_porpoising_index": 40.0,
+        "min_cl": 2.2,
+        "max_cd": 1.25
+      },
+      "expected": {
+        "feasible_count": 375,
+        "evaluated_count": 1344,
+        "optimal_front_wing_deg": 2.0,
+        "optimal_rear_wing_deg": 2.0,
+        "optimal_ride_height_mm": 26.0,
+        "optimal_rake_deg": 1.7,
+        "optimal_cl": 3.2072,
+        "optimal_cd": 0.7611,
+        "optimal_l_over_d": 4.2142,
+        "optimal_lap_s": 78.881,
+        "pareto_count": 14
+      }
+    }
+  ]
+}

@@ -13,8 +13,26 @@ export default defineConfig({
           if (id.includes("node_modules/three")) {
             return "vendor-three";
           }
-          if (id.includes("node_modules/react") || id.includes("node_modules/react-dom")) {
+          if (
+            id.includes("node_modules/react") ||
+            id.includes("node_modules/react-dom") ||
+            id.includes("node_modules/scheduler")
+          ) {
             return "vendor-react";
+          }
+          if (
+            id.includes("/src/graphics/") ||
+            id.includes("/src/engines/") ||
+            id.includes("/src/components/WindTunnel3D")
+          ) {
+            return "graphics-aaa";
+          }
+          if (
+            id.includes("/src/components/SolverDrawer") ||
+            id.includes("/src/components/AeroTreeRail") ||
+            id.includes("/src/components/TransientDock")
+          ) {
+            return "workbench-deep";
           }
           return undefined;
         },

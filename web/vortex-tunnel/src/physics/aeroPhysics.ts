@@ -167,7 +167,133 @@ export interface ExportSetupResult {
   aero_snapshot: AeroEvaluateResult;
   circuit_prediction: CircuitSummary;
   csv_telemetry: string;
+  openfoam_control_dict: string;
+  aero_map_csv: string;
 }
+
+export type AeroComponentId =
+  | "front_wing"
+  | "sidepods"
+  | "venturi_floor"
+  | "diffuser"
+  | "rear_wing"
+  | "wheels";
+
+export type ComponentAeroStatus = "OPTIMAL" | "HIGH_LOAD" | "STALL_RISK" | "DRS_RELIEF";
+
+export type WakeZoneType =
+  | "FREESTREAM"
+  | "VENTURI_JET"
+  | "WINGTIP_VORTEX"
+  | "DIFFUSER_UPWASH"
+  | "TIRE_WAKE"
+  | "DRS_SLOT_JET"
+  | "STALL_TURBULENCE";
+
+export type OptimizeObjective = "MAX_LD" | "MAX_DOWNFORCE" | "MIN_LAP_TIME";
+
+export interface ComponentContribution {
+  component_id: AeroComponentId;
+  name: string;
+  cl_contrib: number;
+  cd_contrib: number;
+  downforce_n: number;
+  drag_n: number;
+  downforce_share_pct: number;
+  drag_share_pct: number;
+  local_cp_mean: number;
+  l_over_d_local: number;
+  status: ComponentAeroStatus;
+}
+
+export interface ComponentBreakdownResult {
+  total_cl: number;
+  total_cd: number;
+  total_downforce_n: number;
+  total_drag_n: number;
+  components: ComponentContribution[];
+}
+
+export interface PitotProbeResult {
+  x_m: number;
+  y_m: number;
+  z_m: number;
+  freestream_velocity_ms: number;
+  local_velocity_ms: number;
+  local_velocity_kmh: number;
+  velocity_ratio: number;
+  local_cp: number;
+  total_pressure_loss_pa: number;
+  turbulence_intensity_pct: number;
+  vorticity_s_inv: number;
+  wake_zone: WakeZoneType;
+}
+
+export interface OptimizeAeroParams {
+  circuit_id: CircuitId;
+  objective: OptimizeObjective;
+  balance_min_pct: number;
+  balance_max_pct: number;
+  min_ride_height_mm: number;
+  max_porpoising_index: number;
+  min_cl: number;
+  max_cd: number;
+}
+
+export interface ParetoCandidate {
+  front_wing_deg: number;
+  rear_wing_deg: number;
+  ride_height_mm: number;
+  rake_deg: number;
+  cl_total: number;
+  cd_total: number;
+  l_over_d: number;
+  front_balance_pct: number;
+  porpoising_index: number;
+  predicted_lap_s: number;
+}
+
+export interface OptimizeAeroResult {
+  objective: OptimizeObjective;
+  circuit_id: CircuitId;
+  feasible_count: number;
+  evaluated_count: number;
+  constraints_relaxed: boolean;
+  optimal_setup: AeroSetup;
+  optimal_aero: AeroEvaluateResult;
+  optimal_lap_s: number;
+  baseline_lap_s: number;
+  delta_cl: number;
+  delta_cd: number;
+  delta_l_over_d: number;
+  delta_lap_s: number;
+  pareto_frontier: ParetoCandidate[];
+}
+
+export interface SetupABDiff {
+  baseline_aero: AeroEvaluateResult;
+  candidate_aero: AeroEvaluateResult;
+  delta_cl: number;
+  delta_cd: number;
+  delta_l_over_d: number;
+  delta_downforce_kn: number;
+  delta_drag_kn: number;
+  delta_front_balance_pct: number;
+  delta_porpoising_index: number;
+  delta_lap_s: number;
+  delta_vmax_kmh: number;
+}
+
+export interface TransientFrame {
+  time_s: number;
+  phase_en: string;
+  phase_vi: string;
+  setup: AeroSetup;
+  rear_ride_height_mm: number;
+  aero: AeroEvaluateResult;
+}
+
+export const WHEELBASE_MM = 3400.0;
 
 export const GRAVITY_MS2 = 9.80665;
 export const AIR_DYNAMIC_VISCOSITY = 1.81e-5;
@@ -207,8 +333,8 @@ export interface PresetSetup {
 export const AERO_PRESETS: PresetSetup[] = [
   {
     id: "silverstone_bal",
-    labelEn: "Silverstone Balanced",
-    labelVi: "Silverstone Can Bang",
+    labelEn: "Silverstone High-Speed",
+    labelVi: "Silverstone Toc Do Cao",
     circuitId: "silverstone",
     setup: {
       speed_kmh: 285.0,
@@ -219,6 +345,23 @@ export const AERO_PRESETS: PresetSetup[] = [
       drs_open: false,
       air_density: 1.225,
       yaw_deg: 0.0,
+      frontal_area_m2: 1.48,
+    },
+  },
+  {
+    id: "monaco_max_df",
+    labelEn: "Monaco Max-DF",
+    labelVi: "Monaco Luc Ep Toi Da",
+    circuitId: "monaco",
+    setup: {
+      speed_kmh: 195.0,
+      ride_height_mm: 22.0,
+      front_wing_deg: 15.5,
+      rear_wing_deg: 21.0,
+      rake_deg: 1.3,
+      drs_open: false,
+      air_density: 1.225,
+      yaw_deg: 1.5,
       frontal_area_m2: 1.48,
     },
   },
@@ -240,19 +383,19 @@ export const AERO_PRESETS: PresetSetup[] = [
     },
   },
   {
-    id: "monaco_max_df",
-    labelEn: "Monaco Max Downforce",
-    labelVi: "Monaco Luc Ep Toi Da",
-    circuitId: "monaco",
+    id: "active_aero_x_mode",
+    labelEn: "2026 Active-Aero X-Mode",
+    labelVi: "2026 Khi Dong Chu Dong X-Mode",
+    circuitId: "monza",
     setup: {
-      speed_kmh: 195.0,
-      ride_height_mm: 22.0,
-      front_wing_deg: 15.5,
-      rear_wing_deg: 21.0,
-      rake_deg: 1.3,
-      drs_open: false,
+      speed_kmh: 348.0,
+      ride_height_mm: 23.0,
+      front_wing_deg: 2.5,
+      rear_wing_deg: 3.0,
+      rake_deg: 0.45,
+      drs_open: true,
       air_density: 1.225,
-      yaw_deg: 1.5,
+      yaw_deg: 0.0,
       frontal_area_m2: 1.48,
     },
   },
@@ -578,7 +721,7 @@ export function evaluateAero(req: AeroSetup): AeroEvaluateResult {
   const rw = clamp(req.rear_wing_deg, 0.0, 24.0);
   const rake = clamp(req.rake_deg, 0.0, 2.5);
   const rho = clamp(req.air_density, 1.0, 1.4);
-  const yaw = clamp(req.yaw_deg, 0.0, 10.0);
+  const yaw = clamp(req.yaw_deg, 0.0, 12.0);
   const area = clamp(req.frontal_area_m2, 1.2, 1.8);
 
   const v = speed / 3.6;
@@ -1090,5 +1233,599 @@ export function exportFiaSetup(
     aero_snapshot: aero,
     circuit_prediction: circuitPred,
     csv_telemetry: `${csvLines.join("\n")}\n`,
+    openfoam_control_dict: generateOpenFoamControlDict(req, circuitId),
+    aero_map_csv: generateAeroMapCsv(req),
+  };
+}
+
+export function computeRearRideHeightMm(frontRideHeightMm: number, rakeDeg: number): number {
+  return roundTo(frontRideHeightMm + WHEELBASE_MM * Math.sin((rakeDeg * Math.PI) / 180.0), 1);
+}
+
+export function computeRakeFromRideHeights(frontRideHeightMm: number, rearRideHeightMm: number): number {
+  const sinVal = clamp((rearRideHeightMm - frontRideHeightMm) / WHEELBASE_MM, 0.0, Math.sin((2.5 * Math.PI) / 180.0));
+  return roundTo((Math.asin(sinVal) * 180.0) / Math.PI, 2);
+}
+
+export function generateOpenFoamControlDict(req: AeroSetup, circuitId: CircuitId = "silverstone"): string {
+  const aero = evaluateAero(req);
+  const yawRad = (req.yaw_deg * Math.PI) / 180.0;
+  const ux = -aero.velocity_ms * Math.cos(yawRad);
+  const uz = aero.velocity_ms * Math.sin(yawRad);
+  const dragX = -Math.cos(yawRad);
+  const dragZ = Math.sin(yawRad);
+  const nu = AIR_DYNAMIC_VISCOSITY / Math.max(req.air_density, 0.5);
+  const circuitPad = circuitId.toUpperCase().padEnd(36, " ");
+  return [
+    "/*--------------------------------*- C++ -*----------------------------------*\\",
+    "| =========                 |                                                 |",
+    "| \\\\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |",
+    "|  \\\\    /   O peration     | Version:  v2406 (Vortex CFD Aero Export)        |",
+    `|   \\\\  /    A nd           | Circuit:  ${circuitPad}|`,
+    "|    \\\\/     M anipulation  |                                                 |",
+    "\\*---------------------------------------------------------------------------*/",
+    "FoamFile",
+    "{",
+    "    version     2.0;",
+    "    format      ascii;",
+    "    class       dictionary;",
+    '    location    "system";',
+    "    object      controlDict;",
+    "}",
+    "// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //",
+    "",
+    "application     simpleFoam;",
+    "startFrom       startTime;",
+    "startTime       0;",
+    "stopAt          endTime;",
+    "endTime         1500;",
+    "deltaT          1;",
+    "writeControl    timeStep;",
+    "writeInterval   250;",
+    "purgeWrite      2;",
+    "writeFormat     binary;",
+    "writePrecision  8;",
+    "timePrecision   6;",
+    "runTimeModifiable true;",
+    "",
+    `// Freestream U_inf = (${ux.toFixed(3)} 0.000 ${uz.toFixed(3)}) m/s | nu = ${nu.toExponential(6)} m^2/s`,
+    `// Setup: h_ride=${req.ride_height_mm.toFixed(1)}mm FW=${req.front_wing_deg.toFixed(1)}deg RW=${req.rear_wing_deg.toFixed(1)}deg Rake=${req.rake_deg.toFixed(2)}deg DRS=${req.drs_open ? "OPEN" : "CLOSED"}`,
+    "",
+    "functions",
+    "{",
+    "    forceCoeffs1",
+    "    {",
+    "        type            forceCoeffs;",
+    "        libs            (forces);",
+    "        writeControl    timeStep;",
+    "        writeInterval   10;",
+    "        patches         (frontWing sidepods venturiFloor diffuser rearWing wheels);",
+    "        rho             rhoInf;",
+    `        rhoInf          ${req.air_density.toFixed(4)};`,
+    "        liftDir         (0 -1 0);",
+    `        dragDir         (${dragX.toFixed(5)} 0 ${dragZ.toFixed(5)});`,
+    `        CofR            (0.000 ${(req.ride_height_mm / 1000.0).toFixed(4)} 0.000);`,
+    "        pitchAxis       (0 0 1);",
+    `        magUInf         ${aero.velocity_ms.toFixed(3)};`,
+    `        lRef            ${CHAR_LENGTH_M.toFixed(3)};`,
+    `        Aref            ${req.frontal_area_m2.toFixed(3)};`,
+    "    }",
+    "}",
+    "",
+  ].join("\n");
+}
+
+export function generateAeroMapCsv(req: AeroSetup): string {
+  const rows: string[] = [
+    "ride_height_mm,speed_kmh,cl_total,cd_total,l_over_d,downforce_kn,drag_kn,front_balance_pct,porpoising_index,stall_regime",
+  ];
+  for (const rh of [16.0, 18.0, 20.0, 24.0, 30.0, 40.0]) {
+    for (const spd of [160.0, 240.0, 300.0, 340.0]) {
+      const st = evaluateAero({ ...req, ride_height_mm: rh, speed_kmh: spd });
+      rows.push(
+        `${rh.toFixed(1)},${spd.toFixed(1)},${st.cl_total.toFixed(4)},${st.cd_total.toFixed(4)},${st.l_over_d.toFixed(4)},` +
+          `${(st.downforce_n / 1000.0).toFixed(3)},${(st.drag_n / 1000.0).toFixed(3)},${st.front_balance_pct.toFixed(2)},` +
+          `${st.porpoising_index.toFixed(2)},${st.stall_regime}`,
+      );
+    }
+  }
+  return `${rows.join("\n")}\n`;
+}
+
+export function generateTechnicalReportMd(
+  req: AeroSetup,
+  circuitId: CircuitId,
+  teamName: string,
+  sessionLabel: string,
+  notes: string,
+): string {
+  const report = exportFiaSetup(req, circuitId, teamName, sessionLabel, notes);
+  const comp = computeComponentBreakdown(req);
+  const a = report.aero_snapshot;
+  const c = report.circuit_prediction;
+  return [
+    `# VORTEX CFD AERO — TECHNICAL HOMOLOGATION & WIND-TUNNEL DOSSIER`,
+    ``,
+    `- **Certificate ID:** \`${report.certificate_id}\``,
+    `- **SHA-256 Setup Fingerprint:** \`${report.setup_fingerprint_sha256}\``,
+    `- **Engineering Team:** ${report.team_name} | **Session:** ${report.session_label}`,
+    `- **Circuit:** ${c.circuit_name} (${c.profile_tag})`,
+    `- **FIA Compliance:** **${report.fia_overall_status}**`,
+    ``,
+    `## 1. Aerodynamic Operating Point`,
+    `| Metric | Value |`,
+    `| --- | --- |`,
+    `| Freestream Speed / Dynamic Pressure | ${a.speed_kmh.toFixed(1)} km/h (${a.dynamic_pressure_pa.toFixed(1)} Pa) |`,
+    `| Total Downforce / Drag | ${(a.downforce_n / 1000).toFixed(2)} kN (CL ${a.cl_total.toFixed(4)}) / ${(a.drag_n / 1000).toFixed(2)} kN (CD ${a.cd_total.toFixed(4)}) |`,
+    `| Aero Efficiency L/D | ${a.l_over_d.toFixed(4)} |`,
+    `| Front / Rear Balance | ${a.front_balance_pct.toFixed(2)}% F / ${a.rear_balance_pct.toFixed(2)}% R (${a.balance_state}) |`,
+    `| Ride Height / Rake / Rear Height | ${a.ride_height_mm.toFixed(1)} mm / ${req.rake_deg.toFixed(2)} deg / ${computeRearRideHeightMm(req.ride_height_mm, req.rake_deg).toFixed(1)} mm |`,
+    `| Venturi Min Cp / Porpoising | ${a.underfloor_suction_cp_min.toFixed(3)} / ${a.porpoising_index.toFixed(1)} (${a.stall_regime}) |`,
+    `| Predicted Lap / Vmax | ${c.predicted_lap_s.toFixed(3)} s (${c.total_delta_s >= 0 ? "+" : ""}${c.total_delta_s.toFixed(3)} s) / ${c.vmax_kmh.toFixed(1)} km/h |`,
+    ``,
+    `## 2. 6-Assembly Component Aero Breakdown`,
+    `| Component | CL | Downforce (kN) | CD | Drag (kN) | Local Cp | Status |`,
+    `| --- | ---: | ---: | ---: | ---: | ---: | --- |`,
+    ...comp.components.map(
+      (item) =>
+        `| ${item.name} | ${item.cl_contrib.toFixed(4)} | ${(item.downforce_n / 1000).toFixed(2)} | ${item.cd_contrib.toFixed(4)} | ${(item.drag_n / 1000).toFixed(2)} | ${item.local_cp_mean.toFixed(3)} | ${item.status} |`,
+    ),
+    ``,
+    `## 3. FIA Regulation Compliance Audit`,
+    ...report.compliance_checks.map(
+      (chk) => `- **[${chk.status}] ${chk.code}** (${chk.parameter}): ${chk.measured} — Limit: ${chk.limit}. ${chk.detail}`,
+    ),
+    ``,
+  ].join("\n");
+}
+
+export function computeComponentBreakdown(req: AeroSetup): ComponentBreakdownResult {
+  const aero = evaluateAero(req);
+  const qA = aero.dynamic_pressure_pa * aero.frontal_area_m2;
+
+  const clFw = aero.cl_front;
+  const clRw = aero.cl_rear;
+  const clFloorCore = aero.cl_floor * 0.68;
+  const clDiffuser = aero.cl_floor * 0.27;
+  const clSidepods = aero.cl_floor * 0.08;
+  const clWheels = aero.cl_total - (clFw + clRw + clFloorCore + clDiffuser + clSidepods);
+
+  const drsRwScale = req.drs_open ? 0.42 : 1.0;
+  const rawWeights: Record<AeroComponentId, number> = {
+    wheels: 0.31,
+    rear_wing: (0.21 + 0.005 * req.rear_wing_deg) * drsRwScale,
+    front_wing: 0.16 + 0.004 * req.front_wing_deg,
+    sidepods: 0.14 + 0.004 * Math.abs(req.yaw_deg),
+    venturi_floor: 0.09 + (aero.porpoising_stall_active ? 0.04 : 0.0),
+    diffuser: 0.09 + 0.015 * req.rake_deg,
+  };
+  const wSum =
+    rawWeights.wheels +
+    rawWeights.rear_wing +
+    rawWeights.front_wing +
+    rawWeights.sidepods +
+    rawWeights.venturi_floor +
+    rawWeights.diffuser;
+
+  const cdOf = (id: AeroComponentId) => aero.cd_total * (rawWeights[id] / wSum);
+
+  const specs: Array<[AeroComponentId, string, number, number, number, ComponentAeroStatus]> = [
+    [
+      "front_wing",
+      "Front Wing & Cascade Endplates",
+      clFw,
+      cdOf("front_wing"),
+      aero.cp_profile[1].cp_lower,
+      req.front_wing_deg >= 14.0 ? "HIGH_LOAD" : "OPTIMAL",
+    ],
+    [
+      "sidepods",
+      "Undercut Sidepods & Monocoque",
+      clSidepods,
+      cdOf("sidepods"),
+      aero.cp_profile[7].cp_upper,
+      req.yaw_deg >= 6.0 ? "HIGH_LOAD" : "OPTIMAL",
+    ],
+    [
+      "venturi_floor",
+      "Venturi Underfloor & Fences",
+      clFloorCore,
+      cdOf("venturi_floor"),
+      aero.underfloor_suction_cp_min,
+      aero.porpoising_stall_active ? "STALL_RISK" : req.ride_height_mm <= 21.0 ? "HIGH_LOAD" : "OPTIMAL",
+    ],
+    [
+      "diffuser",
+      "Twin-Tunnel Diffuser & Beam Wing",
+      clDiffuser,
+      cdOf("diffuser"),
+      aero.cp_profile[10].cp_lower,
+      aero.porpoising_stall_active ? "STALL_RISK" : "OPTIMAL",
+    ],
+    [
+      "rear_wing",
+      "Rear Wing & Active DRS Flap",
+      clRw,
+      cdOf("rear_wing"),
+      aero.cp_profile[13].cp_lower,
+      req.drs_open ? "DRS_RELIEF" : req.rear_wing_deg >= 18.0 ? "HIGH_LOAD" : "OPTIMAL",
+    ],
+    [
+      "wheels",
+      "18-in Slick Wheels & Suspension",
+      clWheels,
+      cdOf("wheels"),
+      0.34,
+      req.speed_kmh >= 310.0 ? "HIGH_LOAD" : "OPTIMAL",
+    ],
+  ];
+
+  const clDen = Math.max(aero.cl_total, 1e-6);
+  const cdDen = Math.max(aero.cd_total, 1e-6);
+
+  const components: ComponentContribution[] = specs.map(([cid, name, clC, cdC, cpMean, status]) => ({
+    component_id: cid,
+    name,
+    cl_contrib: roundTo(clC, 4),
+    cd_contrib: roundTo(cdC, 4),
+    downforce_n: roundTo(qA * clC, 2),
+    drag_n: roundTo(qA * cdC, 2),
+    downforce_share_pct: roundTo((clC / clDen) * 100.0, 2),
+    drag_share_pct: roundTo((cdC / cdDen) * 100.0, 2),
+    local_cp_mean: roundTo(cpMean, 3),
+    l_over_d_local: roundTo(clC / Math.max(cdC, 1e-4), 3),
+    status,
+  }));
+
+  return {
+    total_cl: aero.cl_total,
+    total_cd: aero.cd_total,
+    total_downforce_n: aero.downforce_n,
+    total_drag_n: aero.drag_n,
+    components,
+  };
+}
+
+export function samplePitotRake(req: AeroSetup, xM: number, yM: number, zM: number): PitotProbeResult {
+  const aero = evaluateAero(req);
+  const vInf = aero.velocity_ms;
+  const qInf = aero.dynamic_pressure_pa;
+  const x = clamp(xM, -3.8, 3.2);
+  const y = clamp(yM, 0.02, 1.8);
+  const z = clamp(zM, -1.5, 1.5);
+
+  const stallSev = aero.porpoising_stall_active ? clamp((STALL_THRESHOLD_MM - req.ride_height_mm) / 3.0, 0.0, 1.0) : 0.0;
+  const rhM = 0.08 + ((req.ride_height_mm - 15.0) / 45.0) * 0.14;
+
+  const venturiG =
+    Math.exp(-(((x + 0.15) / 1.05) ** 2)) *
+    Math.exp(-(((y - rhM * 0.65) / Math.max(rhM * 0.85, 0.06)) ** 2)) *
+    Math.exp(-((Math.abs(z) / 0.66) ** 2.4));
+
+  const vortexSide = Math.min(Math.abs(z - 0.56), Math.abs(z + 0.56));
+  const vortexG =
+    (x < -1.75 ? 1.0 : Math.exp(-(((x + 1.75) / 0.35) ** 2))) *
+    Math.exp(-(((x + 2.55) / 1.45) ** 2)) *
+    Math.exp(-(((y - (0.9 - 0.14 * (req.drs_open ? 1.0 : 0.0))) / 0.22) ** 2)) *
+    Math.exp(-((vortexSide / 0.22) ** 2));
+
+  const diffuserG =
+    Math.exp(-(((x + 2.05) / 0.85) ** 2)) *
+    Math.exp(-(((y - 0.34) / 0.24) ** 2)) *
+    Math.exp(-((Math.abs(z) / 0.58) ** 2));
+
+  const tireSide = Math.min(Math.abs(z - 0.85), Math.abs(z + 0.85));
+  const tireG =
+    (x < 1.35 ? 1.0 : 0.0) *
+    Math.exp(-(((y - 0.36) / 0.3) ** 2)) *
+    Math.exp(-((tireSide / 0.24) ** 2)) *
+    clamp((1.4 - x) / 3.8, 0.15, 1.0);
+
+  const drsG =
+    Math.exp(-(((x + 2.35) / 0.72) ** 2)) *
+    Math.exp(-(((y - 0.86) / 0.18) ** 2)) *
+    Math.exp(-((Math.abs(z) / 0.48) ** 2));
+
+  const venturiBoost =
+    venturiG * (0.58 * (1.0 - 0.55 * stallSev)) * clamp(-aero.underfloor_suction_cp_min / 2.3, 0.45, 1.25);
+  const drsBoost = drsG * (req.drs_open ? 0.18 : -0.14);
+  const wakeLoss = tireG * 0.34 + diffuserG * 0.16 + vortexG * 0.14 + venturiG * stallSev * 0.28;
+
+  const velRatio = clamp(1.0 + venturiBoost + drsBoost - wakeLoss, 0.32, 1.82);
+  const localV = vInf * velRatio;
+
+  const lossCoeff = clamp(wakeLoss * 1.15 + stallSev * venturiG * 0.65, 0.0, 0.92);
+  const localCp = clamp(1.0 - velRatio * velRatio - lossCoeff * 0.25, -3.2, 0.98);
+  const ptLoss = qInf * lossCoeff;
+
+  const tiPct = clamp(
+    0.65 +
+      tireG * 14.5 +
+      diffuserG * 9.5 +
+      vortexG * 11.0 * (req.drs_open ? 0.65 : 1.0) +
+      stallSev * venturiG * 22.0,
+    0.4,
+    38.0,
+  );
+  const vorticity = clamp(
+    (vInf / 70.0) *
+      (vortexG * 185.0 * (req.drs_open ? 0.62 : 1.0) +
+        diffuserG * 78.0 +
+        tireG * 62.0 +
+        venturiG * (28.0 + 90.0 * stallSev)),
+    1.2,
+    420.0,
+  );
+
+  let zone: WakeZoneType = "FREESTREAM";
+  if (stallSev > 0.15 && venturiG > 0.3) {
+    zone = "STALL_TURBULENCE";
+  } else if (venturiG >= Math.max(vortexG, diffuserG, tireG, drsG) && venturiG > 0.28) {
+    zone = "VENTURI_JET";
+  } else if (vortexG >= Math.max(diffuserG, tireG, drsG) && vortexG > 0.28) {
+    zone = "WINGTIP_VORTEX";
+  } else if (req.drs_open && drsG > 0.32) {
+    zone = "DRS_SLOT_JET";
+  } else if (diffuserG >= tireG && diffuserG > 0.28) {
+    zone = "DIFFUSER_UPWASH";
+  } else if (tireG > 0.28) {
+    zone = "TIRE_WAKE";
+  }
+
+  return {
+    x_m: roundTo(x, 3),
+    y_m: roundTo(y, 3),
+    z_m: roundTo(z, 3),
+    freestream_velocity_ms: roundTo(vInf, 3),
+    local_velocity_ms: roundTo(localV, 3),
+    local_velocity_kmh: roundTo(localV * 3.6, 2),
+    velocity_ratio: roundTo(velRatio, 4),
+    local_cp: roundTo(localCp, 3),
+    total_pressure_loss_pa: roundTo(ptLoss, 2),
+    turbulence_intensity_pct: roundTo(tiPct, 2),
+    vorticity_s_inv: roundTo(vorticity, 2),
+    wake_zone: zone,
+  };
+}
+
+export function optimizeAeroSetup(baseSetup: AeroSetup, params: OptimizeAeroParams): OptimizeAeroResult {
+  const baseAero = evaluateAero(baseSetup);
+  const baseLap = simulateCircuit(baseSetup, params.circuit_id).predicted_lap_s;
+
+  const fwGrid = [2.0, 4.5, 7.0, 9.5, 12.0, 14.5, 17.0];
+  const rwGrid = [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0];
+  const rhFloor = Math.max(18.0, params.min_ride_height_mm);
+  const rhSet = Array.from(new Set([roundTo(rhFloor, 1), 19.5, 21.0, 23.0, 26.0, 30.0]))
+    .sort((a, b) => a - b)
+    .filter((r) => r >= params.min_ride_height_mm - 1e-6 && r <= 45.0);
+  const rhGrid = rhSet.length > 0 ? rhSet : [clamp(params.min_ride_height_mm, 15.0, 45.0)];
+  const rakeGrid = [0.5, 0.9, 1.3, 1.7];
+
+  let evaluated = 0;
+  const feasible: ParetoCandidate[] = [];
+  const allCandidates: ParetoCandidate[] = [];
+
+  for (const fw of fwGrid) {
+    for (const rw of rwGrid) {
+      for (const rh of rhGrid) {
+        for (const rake of rakeGrid) {
+          evaluated += 1;
+          const candReq: AeroSetup = {
+            ...baseSetup,
+            front_wing_deg: fw,
+            rear_wing_deg: rw,
+            ride_height_mm: rh,
+            rake_deg: rake,
+          };
+          const st = evaluateAero(candReq);
+          const inBal = st.front_balance_pct >= params.balance_min_pct && st.front_balance_pct <= params.balance_max_pct;
+          const inPorp = st.porpoising_index <= params.max_porpoising_index && !st.porpoising_stall_active;
+          const inCl = st.cl_total >= params.min_cl;
+          const inCd = st.cd_total <= params.max_cd;
+          if (inBal && inPorp && inCl && inCd) {
+            const lapS = simulateCircuit(candReq, params.circuit_id).predicted_lap_s;
+            feasible.push({
+              front_wing_deg: fw,
+              rear_wing_deg: rw,
+              ride_height_mm: rh,
+              rake_deg: rake,
+              cl_total: st.cl_total,
+              cd_total: st.cd_total,
+              l_over_d: st.l_over_d,
+              front_balance_pct: st.front_balance_pct,
+              porpoising_index: st.porpoising_index,
+              predicted_lap_s: lapS,
+            });
+          } else if (allCandidates.length < 24 && !st.porpoising_stall_active) {
+            const lapS = simulateCircuit(candReq, params.circuit_id).predicted_lap_s;
+            allCandidates.push({
+              front_wing_deg: fw,
+              rear_wing_deg: rw,
+              ride_height_mm: rh,
+              rake_deg: rake,
+              cl_total: st.cl_total,
+              cd_total: st.cd_total,
+              l_over_d: st.l_over_d,
+              front_balance_pct: st.front_balance_pct,
+              porpoising_index: st.porpoising_index,
+              predicted_lap_s: lapS,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  let relaxed = false;
+  let pool = feasible;
+  if (pool.length === 0) {
+    relaxed = true;
+    pool =
+      allCandidates.length > 0
+        ? allCandidates
+        : [
+            {
+              front_wing_deg: baseSetup.front_wing_deg,
+              rear_wing_deg: baseSetup.rear_wing_deg,
+              ride_height_mm: Math.max(18.5, baseSetup.ride_height_mm),
+              rake_deg: baseSetup.rake_deg,
+              cl_total: baseAero.cl_total,
+              cd_total: baseAero.cd_total,
+              l_over_d: baseAero.l_over_d,
+              front_balance_pct: baseAero.front_balance_pct,
+              porpoising_index: baseAero.porpoising_index,
+              predicted_lap_s: baseLap,
+            },
+          ];
+  }
+
+  let best = pool[0];
+  for (const c of pool.slice(1)) {
+    if (params.objective === "MAX_LD") {
+      if (c.l_over_d > best.l_over_d || (c.l_over_d === best.l_over_d && c.predicted_lap_s < best.predicted_lap_s)) {
+        best = c;
+      }
+    } else if (params.objective === "MAX_DOWNFORCE") {
+      if (c.cl_total > best.cl_total || (c.cl_total === best.cl_total && c.l_over_d > best.l_over_d)) {
+        best = c;
+      }
+    } else {
+      if (c.predicted_lap_s < best.predicted_lap_s || (c.predicted_lap_s === best.predicted_lap_s && c.l_over_d > best.l_over_d)) {
+        best = c;
+      }
+    }
+  }
+
+  const sortedByCd = [...pool].sort((a, b) => (a.cd_total !== b.cd_total ? a.cd_total - b.cd_total : b.cl_total - a.cl_total));
+  let pareto: ParetoCandidate[] = [];
+  let maxClSeen = -1.0;
+  for (const c of sortedByCd) {
+    if (c.cl_total > maxClSeen + 1e-4) {
+      pareto.push(c);
+      maxClSeen = c.cl_total;
+    }
+  }
+  if (pareto.length > 14) {
+    const step = (pareto.length - 1) / 13.0;
+    const sampled: ParetoCandidate[] = [];
+    for (let i = 0; i < 14; i++) {
+      sampled.push(pareto[Math.round(i * step)]);
+    }
+    pareto = sampled;
+  }
+
+  const optSetup: AeroSetup = {
+    ...baseSetup,
+    ride_height_mm: best.ride_height_mm,
+    front_wing_deg: best.front_wing_deg,
+    rear_wing_deg: best.rear_wing_deg,
+    rake_deg: best.rake_deg,
+  };
+  const optAero = evaluateAero(optSetup);
+
+  return {
+    objective: params.objective,
+    circuit_id: params.circuit_id,
+    feasible_count: feasible.length,
+    evaluated_count: evaluated,
+    constraints_relaxed: relaxed,
+    optimal_setup: optSetup,
+    optimal_aero: optAero,
+    optimal_lap_s: roundTo(best.predicted_lap_s, 3),
+    baseline_lap_s: roundTo(baseLap, 3),
+    delta_cl: roundTo(optAero.cl_total - baseAero.cl_total, 4),
+    delta_cd: roundTo(optAero.cd_total - baseAero.cd_total, 4),
+    delta_l_over_d: roundTo(optAero.l_over_d - baseAero.l_over_d, 4),
+    delta_lap_s: roundTo(best.predicted_lap_s - baseLap, 3),
+    pareto_frontier: pareto,
+  };
+}
+
+export function compareSetupsAB(baseline: AeroSetup, candidate: AeroSetup, circuitId: CircuitId): SetupABDiff {
+  const bAero = evaluateAero(baseline);
+  const cAero = evaluateAero(candidate);
+  const bSim = simulateCircuit(baseline, circuitId);
+  const cSim = simulateCircuit(candidate, circuitId);
+  return {
+    baseline_aero: bAero,
+    candidate_aero: cAero,
+    delta_cl: roundTo(cAero.cl_total - bAero.cl_total, 4),
+    delta_cd: roundTo(cAero.cd_total - bAero.cd_total, 4),
+    delta_l_over_d: roundTo(cAero.l_over_d - bAero.l_over_d, 4),
+    delta_downforce_kn: roundTo((cAero.downforce_n - bAero.downforce_n) / 1000.0, 2),
+    delta_drag_kn: roundTo((cAero.drag_n - bAero.drag_n) / 1000.0, 2),
+    delta_front_balance_pct: roundTo(cAero.front_balance_pct - bAero.front_balance_pct, 2),
+    delta_porpoising_index: roundTo(cAero.porpoising_index - bAero.porpoising_index, 1),
+    delta_lap_s: roundTo(cSim.predicted_lap_s - bSim.predicted_lap_s, 3),
+    delta_vmax_kmh: roundTo(cSim.vmax_kmh - bSim.vmax_kmh, 1),
+  };
+}
+
+/**
+ * Deterministic 12-second Silverstone Maggotts-Becketts -> Hangar Straight DRS transient maneuver:
+ * 0-2.5s Heavy Braking & Turn-In -> 2.5-5.5s High-Yaw Apex (up to 10.5 deg) ->
+ * 5.5-8.5s High-Speed Compression (Porpoising risk) -> 8.5-12.0s DRS Straight up to 340 km/h.
+ */
+export function evaluateTransientFrame(tSecInput: number, baseSetup: AeroSetup): TransientFrame {
+  const t = clamp(tSecInput, 0.0, 12.0);
+  let speed = 280.0;
+  let yaw = 0.0;
+  let rh = baseSetup.ride_height_mm;
+  let rake = baseSetup.rake_deg;
+  let drs = false;
+  let phaseEn = "High-Speed Approach";
+  let phaseVi = "Tiep Can Toc Do Cao";
+
+  if (t < 2.5) {
+    const u = t / 2.5;
+    speed = 310.0 - 145.0 * u;
+    yaw = 2.0 + 4.5 * u;
+    rh = clamp(baseSetup.ride_height_mm - 3.5 * Math.sin(u * Math.PI), 15.5, 42.0);
+    rake = clamp(baseSetup.rake_deg + 0.55 * Math.sin(u * Math.PI), 0.2, 2.3);
+    phaseEn = "Heavy Braking Dive";
+    phaseVi = "Phanh Gap & Chuc Mui";
+  } else if (t < 5.5) {
+    const u = (t - 2.5) / 3.0;
+    speed = 165.0 + 55.0 * u;
+    yaw = 6.5 + 4.5 * Math.sin(u * Math.PI);
+    rh = clamp(baseSetup.ride_height_mm + 2.5 - 2.0 * u, 16.0, 45.0);
+    rake = clamp(baseSetup.rake_deg + 0.25, 0.2, 2.3);
+    phaseEn = "High-Yaw Sweeper Apex";
+    phaseVi = "Vao Cua Goc Gio Ngang Cao";
+  } else if (t < 8.5) {
+    const u = (t - 5.5) / 3.0;
+    speed = 220.0 + 88.0 * u;
+    yaw = 6.5 * (1.0 - u);
+    // Aero load compresses suspension toward 17.2mm near 305 km/h
+    rh = clamp(baseSetup.ride_height_mm - 6.8 * Math.pow(u, 1.3), 16.5, 42.0);
+    rake = clamp(baseSetup.rake_deg - 0.25 * u, 0.2, 2.2);
+    phaseEn = "Full-Load Venturi Compression";
+    phaseVi = "Nen Gam Venturi Tai Cao";
+  } else {
+    const u = (t - 8.5) / 3.5;
+    speed = 308.0 + 32.0 * u;
+    yaw = 0.4 * Math.sin(u * Math.PI);
+    drs = true;
+    rh = clamp(baseSetup.ride_height_mm - 3.0 + 2.5 * u, 18.2, 42.0);
+    rake = clamp(baseSetup.rake_deg - 0.35, 0.2, 2.0);
+    phaseEn = "Hangar Straight DRS / X-Mode";
+    phaseVi = "Doan Thang Mo DRS / X-Mode";
+  }
+
+  const setup: AeroSetup = {
+    ...baseSetup,
+    speed_kmh: roundTo(speed, 1),
+    yaw_deg: roundTo(clamp(yaw, 0.0, 12.0), 1),
+    ride_height_mm: roundTo(rh, 1),
+    rake_deg: roundTo(rake, 2),
+    drs_open: drs,
+  };
+  return {
+    time_s: roundTo(t, 2),
+    phase_en: phaseEn,
+    phase_vi: phaseVi,
+    setup,
+    rear_ride_height_mm: computeRearRideHeightMm(setup.ride_height_mm, setup.rake_deg),
+    aero: evaluateAero(setup),
   };
 }

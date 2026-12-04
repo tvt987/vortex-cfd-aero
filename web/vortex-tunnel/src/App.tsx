@@ -1,47 +1,105 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import {
-  AERO_PRESETS,
   BASELINE_SETUP,
+  computeComponentBreakdown,
   computeDragPolar,
   evaluateAero,
+  evaluateTransientFrame,
   exportFiaSetup,
   runLapSim,
+  samplePitotRake,
+  type AeroComponentId,
   type AeroSetup,
   type CircuitId,
   type CircuitSummary,
 } from "./physics/aeroPhysics";
+import { probeApiMode, type ApiConnectionMode } from "./physics/apiClient";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import { CpProfileChart } from "./components/CpProfileChart";
-import { AlertTriangleIcon, GlobeIcon, SlidersIcon, WindStreamIcon } from "./components/Icons";
+import { AlertTriangleIcon, GlobeIcon, WindStreamIcon } from "./components/Icons";
 import { resolveStudioShortcut } from "./utils/studioMotion";
+import type { CameraMode, SectionSliceMode, TunnelLightingMode } from "./engines/windTunnel3dEngine";
+import type { DrawerPanelId } from "./components/SolverDrawer";
 
 const WindTunnel3D = lazy(() => import("./components/WindTunnel3D"));
-const DragPolarTab = lazy(() => import("./components/DragPolarTab"));
-const LapSimTab = lazy(() => import("./components/LapSimTab"));
-const FiaExportTab = lazy(() => import("./components/FiaExportTab"));
+const AeroTreeRail = lazy(() => import("./components/AeroTreeRail"));
+const TransientDock = lazy(() => import("./components/TransientDock"));
+const SolverDrawer = lazy(() => import("./components/SolverDrawer"));
 
-type TabId = "tunnel" | "polar" | "lapsim" | "fia";
-const WORKBENCH_TABS: TabId[] = ["tunnel", "polar", "lapsim", "fia"];
+const DRAWER_PANELS: DrawerPanelId[] = ["inspect", "compare", "optimize", "polar", "export"];
 
 const App: React.FC = () => {
   const [lang, setLang] = useState<Lang>("en");
-  const [activeTab, setActiveTab] = useState<TabId>("tunnel");
+  const [apiMode, setApiMode] = useState<ApiConnectionMode>("deterministic-twin");
+  const [setup, setSetup] = useState<AeroSetup>(BASELINE_SETUP);
+  const [baselineA, setBaselineA] = useState<AeroSetup>(BASELINE_SETUP);
+  const [selectedCircuit, setSelectedCircuit] = useState<CircuitId>("silverstone");
+
+  // Persistent 3D Wind Tunnel interactive state
+  const [cameraMode, setCameraMode] = useState<CameraMode>("iso");
+  const [lightingMode, setLightingMode] = useState<TunnelLightingMode>("studio");
+  const [showStreamlines, setShowStreamlines] = useState<boolean>(true);
+  const [showCpHeatmap, setShowCpHeatmap] = useState<boolean>(false);
+  const [sectionMode, setSectionMode] = useState<SectionSliceMode>("off");
+  const [sectionPos, setSectionPos] = useState<number>(0.0);
+  const [pitotActive, setPitotActive] = useState<boolean>(false);
+  const [pitotPos, setPitotPos] = useState<readonly [number, number, number]>([-0.1, 0.08, 0.32]);
+  const [selectedComponent, setSelectedComponent] = useState<AeroComponentId | null>(null);
+  const [hoveredComponent, setHoveredComponent] = useState<AeroComponentId | null>(null);
+
+  // Workbench panels & transient scrubber state
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
+  const [rightCollapsed, setRightCollapsed] = useState<boolean>(false);
+  const [activePanel, setActivePanel] = useState<DrawerPanelId>("inspect");
+  const [transientTime, setTransientTime] = useState<number>(0.0);
+  const [transientPlaying, setTransientPlaying] = useState<boolean>(false);
   const [simPaused, setSimPaused] = useState<boolean>(false);
   const [cameraResetSeq, setCameraResetSeq] = useState<number>(0);
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
-  const [setup, setSetup] = useState<AeroSetup>(BASELINE_SETUP);
 
-  // Wave 9 VIP Pro Studio Keyboard Shortcuts (1-4 tabs, Space play/pause, R reset camera, L EN/VI, ? legend)
+  // FIA / OpenFOAM Export metadata
+  const [teamName, setTeamName] = useState<string>("Vortex Works Aero Division");
+  const [sessionLabel, setSessionLabel] = useState<string>("FP2-2026-GROUND-EFFECT");
+  const [notes, setNotes] = useState<string>("Venturi active-aero wind-tunnel evaluation");
+
+  const t = TRANSLATIONS[lang];
+
+  // Safe zero-error API mode probe (never fetches localhost on static hosts)
+  useEffect(() => {
+    let alive = true;
+    probeApiMode().then((mode) => {
+      if (alive) setApiMode(mode);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Transient cornering / DRS / porpoising timeline playback
+  useEffect(() => {
+    if (!transientPlaying) return;
+    const id = window.setInterval(() => {
+      setTransientTime((prev) => {
+        const next = prev + 0.2 > 12.0 ? 0.0 : Math.round((prev + 0.2) * 10) / 10;
+        setSetup((cur) => evaluateTransientFrame(next, cur).setup);
+        return next;
+      });
+    }, 180);
+    return () => window.clearInterval(id);
+  }, [transientPlaying]);
+
+  // Keyboard shortcuts (1-5 solver panels, Space play/pause, R reset cam, L EN/VI, ? legend)
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      const action = resolveStudioShortcut(ev, WORKBENCH_TABS.length);
+      const action = resolveStudioShortcut(ev, DRAWER_PANELS.length);
       if (!action) return;
       if (action.type === "tab") {
-        setActiveTab(WORKBENCH_TABS[action.index]);
+        setActivePanel(DRAWER_PANELS[action.index]);
+        setRightCollapsed(false);
       } else if (action.type === "togglePlay") {
         ev.preventDefault();
         setSimPaused((prev) => !prev);
       } else if (action.type === "resetCamera") {
+        setCameraMode("iso");
         setCameraResetSeq((n) => n + 1);
       } else if (action.type === "toggleLocale") {
         setLang((prev) => (prev === "en" ? "vi" : "en"));
@@ -55,26 +113,33 @@ const App: React.FC = () => {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-  const [selectedCircuit, setSelectedCircuit] = useState<CircuitId>("silverstone");
-  const [teamName, setTeamName] = useState<string>("Vortex Works Aero Division");
-  const [sessionLabel, setSessionLabel] = useState<string>("FP2-AERO-BASELINE");
-  const [notes, setNotes] = useState<string>("Ground-effect venturi floor evaluation");
-
-  const t = TRANSLATIONS[lang];
 
   const aero = useMemo(() => evaluateAero(setup), [setup]);
+  const components = useMemo(() => computeComponentBreakdown(setup), [setup]);
   const polar = useMemo(() => computeDragPolar(setup), [setup]);
   const lapSim = useMemo(() => runLapSim(setup, selectedCircuit), [setup, selectedCircuit]);
+  const pitotData = useMemo(
+    () => samplePitotRake(setup, pitotPos[0], pitotPos[1], pitotPos[2]),
+    [setup, pitotPos],
+  );
   const fiaReport = useMemo(
     () => exportFiaSetup(setup, selectedCircuit, teamName || "Vortex Works Aero Division", sessionLabel || "FP2", notes),
     [setup, selectedCircuit, teamName, sessionLabel, notes],
   );
 
   const updateField = <K extends keyof AeroSetup>(key: K, value: AeroSetup[K]) => {
+    setTransientPlaying(false);
     setSetup((prev) => ({ ...prev, [key]: value }));
   };
 
-  const applyRecommended = (summary: CircuitSummary) => {
+  const handleScrubTransient = (tSec: number) => {
+    setTransientPlaying(false);
+    setTransientTime(tSec);
+    setSetup((cur) => evaluateTransientFrame(tSec, cur).setup);
+  };
+
+  const handleApplyRecommended = (summary: CircuitSummary) => {
+    setTransientPlaying(false);
     setSetup((prev) => ({
       ...prev,
       front_wing_deg: summary.recommended_front_wing_deg,
@@ -85,421 +150,288 @@ const App: React.FC = () => {
     }));
   };
 
-  const balanceLabel =
-    aero.balance_state === "UNDERSTEER_BIASED"
-      ? t.balanceUndersteer
-      : aero.balance_state === "OVERSTEER_BIASED"
-        ? t.balanceOversteer
-        : t.balanceNeutral;
+  const handleSelectComponent = (cid: AeroComponentId | null) => {
+    setSelectedComponent(cid);
+    if (cid !== null) {
+      setActivePanel("inspect");
+    }
+  };
 
-  const regimeLabel =
-    aero.stall_regime === "VENTURI_STALL_PORPOISING"
-      ? t.regimeStall
-      : aero.stall_regime === "PEAK_SUCTION_MARGIN"
-        ? t.regimeMargin
-        : aero.stall_regime === "OPTIMAL_GROUND_EFFECT"
-          ? t.regimeOptimal
-          : t.regimeHighRide;
+  const handleSwapAB = () => {
+    const cur = setup;
+    setSetup(baselineA);
+    setBaselineA(cur);
+  };
 
-  const tabs: Array<{ id: TabId; full: string; short: string }> = [
-    { id: "tunnel", full: t.tab01, short: t.tab01Short },
-    { id: "polar", full: t.tab02, short: t.tab02Short },
-    { id: "lapsim", full: t.tab03, short: t.tab03Short },
-    { id: "fia", full: t.tab04, short: t.tab04Short },
-  ];
+  const abGhostDrsDelta = (setup.drs_open ? 1 : 0) - (baselineA.drs_open ? 1 : 0);
 
   return (
-    <div className="app-shell">
-      {/* TOP BAR */}
-      <header className="top-header">
-        <div className="top-header-inner">
-          <div className="brand-block">
-            <div className="brand-mark" aria-hidden="true">
-              <WindStreamIcon size={20} />
-            </div>
-            <div className="brand-copy">
-              <div className="brand-title-row">
-                <h1 className="brand-title">{t.brandTitle}</h1>
-                <span className="version-pill">{t.versionBadge}</span>
-              </div>
-              <p className="brand-subtitle">{t.brandSubtitle}</p>
-            </div>
+    <div className="cad-app-shell">
+      {/* COMPACT 48PX TOP TELEMETRY TOOLBAR */}
+      <header className="cad-topbar">
+        <div className="cad-brand">
+          <div className="cad-brand-icon" aria-hidden="true">
+            <WindStreamIcon size={17} />
           </div>
-
-          <div className="header-right-controls">
-            <span className="engine-pill">{t.engineTwinBadge}</span>
-            <button
-              type="button"
-              className={`drs-quick-btn ${setup.drs_open ? "drs-quick-open" : ""}`}
-              onClick={() => updateField("drs_open", !setup.drs_open)}
-            >
-              {setup.drs_open ? t.drsOpenLabel : t.drsClosedLabel}
-            </button>
-            <button
-              type="button"
-              className={`shortcut-trigger-btn ${showShortcuts ? "shortcut-trigger-active" : ""}`}
-              aria-expanded={showShortcuts}
-              aria-label={t.shortcutsTitle}
-              onClick={() => setShowShortcuts((v) => !v)}
-              title="?"
-            >
-              <span className="shortcut-kbd">?</span>
-              <span>{t.shortcutsBtn}</span>
-            </button>
-            <div className="lang-switch" role="group" aria-label="Language switcher">
-              <GlobeIcon size={14} className="lang-icon" />
-              <button
-                type="button"
-                className={`lang-btn ${lang === "en" ? "lang-btn-active" : ""}`}
-                onClick={() => setLang("en")}
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                className={`lang-btn ${lang === "vi" ? "lang-btn-active" : ""}`}
-                onClick={() => setLang("vi")}
-              >
-                VI
-              </button>
+          <div className="cad-brand-meta">
+            <div className="cad-brand-row">
+              <h1 className="cad-brand-title">{t.brandTitle}</h1>
+              <span className="cad-version-tag">v4.0 CAE</span>
             </div>
           </div>
         </div>
 
-        {/* 4-TAB WORKBENCH NAVIGATION */}
-        <nav className="tab-nav-bar" aria-label="CFD Workbench Sections">
-          <div className="tab-nav-inner">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                className={`tab-btn ${activeTab === tab.id ? "tab-btn-active" : ""}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                <span className="tab-label-full">{tab.full}</span>
-                <span className="tab-label-short">{tab.short}</span>
-              </button>
-            ))}
+        {/* INLINE LIVE TELEMETRY TICKER */}
+        <div className="cad-telemetry-strip" aria-label="Real-time Aerodynamic Telemetry">
+          <div className="tele-chip">
+            <span className="tele-k">q</span>
+            <span className="tele-v">{`${aero.dynamic_pressure_pa.toFixed(0)} Pa`}</span>
           </div>
-        </nav>
+          <div className="tele-chip">
+            <span className="tele-k">DF</span>
+            <span className={`tele-v ${aero.porpoising_stall_active ? "mono-crimson" : "mono-cyan"}`}>
+              {`${(aero.downforce_n / 1000).toFixed(2)} kN`}
+            </span>
+          </div>
+          <div className="tele-chip">
+            <span className="tele-k">DRAG</span>
+            <span className="tele-v">{`${(aero.drag_n / 1000).toFixed(2)} kN`}</span>
+          </div>
+          <div className="tele-chip">
+            <span className="tele-k">L/D</span>
+            <span className="tele-v mono-emerald">{aero.l_over_d.toFixed(3)}</span>
+          </div>
+          <div className="tele-chip">
+            <span className="tele-k">BAL</span>
+            <span className="tele-v">{`${aero.front_balance_pct.toFixed(1)}F`}</span>
+          </div>
+          <div className={`tele-chip ${aero.porpoising_stall_active ? "tele-chip-alert" : ""}`}>
+            <span className="tele-k">PORP</span>
+            <span className={`tele-v ${aero.porpoising_stall_active ? "mono-crimson" : "mono-cyan"}`}>
+              {`${aero.porpoising_index.toFixed(0)}`}
+            </span>
+          </div>
+        </div>
+
+        <div className="cad-topbar-actions">
+          <span className={`api-mode-pill ${apiMode === "live" ? "api-live" : "api-twin"}`}>
+            {apiMode === "live" ? t.apiLiveBadge : t.apiTwinBadge}
+          </span>
+          <button
+            type="button"
+            className={`topbar-drs-btn ${setup.drs_open ? "topbar-drs-open" : ""}`}
+            onClick={() => updateField("drs_open", !setup.drs_open)}
+          >
+            {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
+          </button>
+          <button
+            type="button"
+            className={`topbar-icon-btn ${showShortcuts ? "topbar-icon-active" : ""}`}
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-label={t.shortcutsTitle}
+            title="?"
+          >
+            ?
+          </button>
+          <div className="cad-lang-group" role="group" aria-label="Language switcher">
+            <GlobeIcon size={13} className="cad-lang-ico" />
+            <button
+              type="button"
+              className={`cad-lang-btn ${lang === "en" ? "cad-lang-active" : ""}`}
+              onClick={() => setLang("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`cad-lang-btn ${lang === "vi" ? "cad-lang-active" : ""}`}
+              onClick={() => setLang("vi")}
+            >
+              VI
+            </button>
+          </div>
+        </div>
       </header>
 
-      {/* PORPOISING STALL ALERT BANNER */}
+      {/* PORPOISING STALL WARNING RIBBON (ONLY WHEN h < 18mm) */}
       {aero.porpoising_stall_active && (
-        <div className="stall-banner" role="alert">
-          <div className="stall-banner-inner">
-            <AlertTriangleIcon size={16} />
-            <span>{`${t.stallAlertBanner} | h = ${setup.ride_height_mm.toFixed(1)} mm | ${aero.porpoising_freq_hz.toFixed(2)} Hz`}</span>
-          </div>
+        <div className="cad-stall-strip" role="alert">
+          <AlertTriangleIcon size={14} />
+          <span>{`${t.stallAlertBanner} | h = ${setup.ride_height_mm.toFixed(1)} mm | ${aero.porpoising_freq_hz.toFixed(2)} Hz`}</span>
         </div>
       )}
 
-      {/* MAIN WORKBENCH CONTENT */}
-      <main className="main-container">
-        {/* LIVE 8-KPI AERODYNAMIC TELEMETRY RIBBON */}
-        <section className="kpi-ribbon" aria-label="Real-time Aerodynamic Telemetry">
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiDynamicPressure}</span>
-            <span className="kpi-value mono-cobalt">{`${aero.dynamic_pressure_pa.toFixed(0)} Pa`}</span>
-            <span className="kpi-sub">{`v = ${aero.velocity_ms.toFixed(1)} m/s | rho ${aero.air_density.toFixed(3)}`}</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiDownforce}</span>
-            <span className={`kpi-value ${aero.porpoising_stall_active ? "mono-crimson" : "mono-cyan"}`}>
-              {`${(aero.downforce_n / 1000).toFixed(2)} kN`}
-            </span>
-            <span className="kpi-sub">{`${aero.downforce_kgf.toFixed(0)} kgf | CL ${aero.cl_total.toFixed(3)}`}</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiDrag}</span>
-            <span className="kpi-value mono-strong">{`${(aero.drag_n / 1000).toFixed(2)} kN`}</span>
-            <span className="kpi-sub">{`CD ${aero.cd_total.toFixed(3)} | ${aero.aero_power_kw.toFixed(0)} kW`}</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiEfficiency}</span>
-            <span className="kpi-value mono-emerald">{aero.l_over_d.toFixed(3)}</span>
-            <span className="kpi-sub">{`CD0 ${aero.cd0_parasitic.toFixed(3)} + CDi ${aero.cd_induced.toFixed(3)}`}</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiBalance}</span>
-            <span className="kpi-value mono-cobalt">
-              {`${aero.front_balance_pct.toFixed(1)}${t.frontAbbr} / ${aero.rear_balance_pct.toFixed(1)}${t.rearAbbr}`}
-            </span>
-            <span className="kpi-sub">{balanceLabel}</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">{t.kpiReynolds}</span>
-            <span className="kpi-value mono-strong">{`${aero.reynolds_millions.toFixed(2)}M`}</span>
-            <span className="kpi-sub">{`L_ref 4.6m | Yaw ${setup.yaw_deg.toFixed(1)} deg`}</span>
-          </div>
-          <div className={`kpi-card ${aero.porpoising_stall_active ? "kpi-card-alert" : ""}`}>
-            <span className="kpi-label">{t.kpiPorpoising}</span>
-            <span className={`kpi-value ${aero.porpoising_stall_active ? "mono-crimson" : "mono-cyan"}`}>
-              {`${aero.porpoising_index.toFixed(1)} / 100`}
-            </span>
-            <span className="kpi-sub">{regimeLabel}</span>
-          </div>
+      {/* PERSISTENT 3-COLUMN CAD/CAE WORKSPACE (3D CANVAS NEVER UNMOUNTS!) */}
+      <main
+        className={`cad-workspace ${leftCollapsed ? "ws-left-collapsed" : ""} ${
+          rightCollapsed ? "ws-right-collapsed" : ""
+        }`}
+      >
+        <Suspense fallback={<aside className="cad-rail cad-rail-left" />}>
+          <AeroTreeRail
+            collapsed={leftCollapsed}
+            onToggleCollapse={() => setLeftCollapsed((v) => !v)}
+            setup={setup}
+            aero={aero}
+            components={components}
+            selectedComponent={selectedComponent}
+            onSelectComponent={handleSelectComponent}
+            onUpdateField={updateField}
+            onApplyPreset={(presetSetup, cid) => {
+              setTransientPlaying(false);
+              setSetup(presetSetup);
+              setSelectedCircuit(cid);
+            }}
+            onResetBaseline={() => {
+              setTransientPlaying(false);
+              setSetup(BASELINE_SETUP);
+              setSelectedComponent(null);
+            }}
+            onLockBaselineA={() => {
+              setBaselineA(setup);
+              setActivePanel("compare");
+              setRightCollapsed(false);
+            }}
+            lang={lang}
+            t={t}
+          />
+        </Suspense>
+
+        {/* CENTER PERSISTENT 3D ROLLING-ROAD WIND TUNNEL VIEWPORT */}
+        <section className="cad-center-viewport" aria-label="3D Aerodynamic Wind Tunnel Viewport">
+          <Suspense fallback={<div className="cad-viewport-loading">{t.loadingModule}</div>}>
+            <WindTunnel3D
+              setup={setup}
+              aero={aero}
+              components={components}
+              cameraMode={cameraMode}
+              onChangeCameraMode={setCameraMode}
+              lightingMode={lightingMode}
+              onToggleLightingMode={() => setLightingMode((m) => (m === "studio" ? "schlieren" : "studio"))}
+              showStreamlines={showStreamlines}
+              onToggleStreamlines={() => setShowStreamlines((v) => !v)}
+              showCpHeatmap={showCpHeatmap}
+              onToggleCpHeatmap={() => setShowCpHeatmap((v) => !v)}
+              sectionMode={sectionMode}
+              onChangeSectionMode={(m) => {
+                setSectionMode(m);
+                setSectionPos(0.0);
+              }}
+              sectionPos={sectionPos}
+              onChangeSectionPos={setSectionPos}
+              pitotActive={pitotActive}
+              onTogglePitot={() => setPitotActive((v) => !v)}
+              pitotPos={pitotPos}
+              pitotData={pitotData}
+              onMovePitot={(pos) => {
+                setPitotPos(pos);
+                setActivePanel("inspect");
+              }}
+              selectedComponent={selectedComponent}
+              onSelectComponent={handleSelectComponent}
+              hoveredComponent={hoveredComponent}
+              onHoverComponent={setHoveredComponent}
+              paused={simPaused}
+              onTogglePause={() => setSimPaused((v) => !v)}
+              resetSignal={cameraResetSeq}
+              onResetCamera={() => {
+                setCameraMode("iso");
+                setCameraResetSeq((n) => n + 1);
+              }}
+              abGhostDrsDelta={abGhostDrsDelta}
+              t={t}
+            />
+          </Suspense>
         </section>
 
-        {/* WORKBENCH BODY: LEFT/TOP CONTROLS + ACTIVE TAB CANVAS */}
-        <div className="workbench-layout">
-          {/* AERODYNAMIC CONTROL RACK */}
-          <aside className="control-rack" aria-label={t.controlsTitle}>
-            <div className="rack-header">
-              <div className="rack-title-wrap">
-                <SlidersIcon size={15} />
-                <h2 className="rack-title">{t.controlsTitle}</h2>
-              </div>
-              <button type="button" className="btn-ghost-xs" onClick={() => setSetup(BASELINE_SETUP)}>
-                {t.resetBaseline}
-              </button>
-            </div>
-
-            {/* QUICK PACKAGES */}
-            <div className="presets-section">
-              <span className="field-label">{t.presetsLabel}</span>
-              <div className="presets-grid">
-                {AERO_PRESETS.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`preset-btn ${p.id === "porpoise_stall" ? "preset-btn-danger" : ""}`}
-                    onClick={() => {
-                      setSetup(p.setup);
-                      setSelectedCircuit(p.circuitId);
-                    }}
-                  >
-                    {lang === "en" ? p.labelEn : p.labelVi}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* SLIDERS */}
-            <div className="sliders-stack">
-              <label className="slider-control">
-                <div className="slider-head">
-                  <span>{t.speedLabel}</span>
-                  <span className="slider-val">{`${setup.speed_kmh.toFixed(0)} km/h`}</span>
-                </div>
-                <input
-                  type="range"
-                  min={60}
-                  max={380}
-                  step={5}
-                  value={setup.speed_kmh}
-                  onChange={(e) => updateField("speed_kmh", Number(e.target.value))}
-                />
-              </label>
-
-              <label className="slider-control">
-                <div className="slider-head">
-                  <span>{t.rideHeightLabel}</span>
-                  <span className={`slider-val ${setup.ride_height_mm < 18 ? "mono-crimson" : "mono-cyan"}`}>
-                    {`${setup.ride_height_mm.toFixed(1)} mm`}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  className="ride-height-slider"
-                  min={15}
-                  max={60}
-                  step={0.5}
-                  value={setup.ride_height_mm}
-                  onChange={(e) => updateField("ride_height_mm", Number(e.target.value))}
-                />
-                <span className="slider-hint">{t.stallThresholdHint}</span>
-              </label>
-
-              <label className="slider-control">
-                <div className="slider-head">
-                  <span>{t.frontWingLabel}</span>
-                  <span className="slider-val">{`${setup.front_wing_deg.toFixed(1)} deg`}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={18}
-                  step={0.5}
-                  value={setup.front_wing_deg}
-                  onChange={(e) => updateField("front_wing_deg", Number(e.target.value))}
-                />
-              </label>
-
-              <label className="slider-control">
-                <div className="slider-head">
-                  <span>{t.rearWingLabel}</span>
-                  <span className="slider-val">{`${setup.rear_wing_deg.toFixed(1)} deg`}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={0.5}
-                  value={setup.rear_wing_deg}
-                  onChange={(e) => updateField("rear_wing_deg", Number(e.target.value))}
-                />
-              </label>
-
-              <label className="slider-control">
-                <div className="slider-head">
-                  <span>{t.rakeLabel}</span>
-                  <span className="slider-val">{`${setup.rake_deg.toFixed(2)} deg`}</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={2.5}
-                  step={0.1}
-                  value={setup.rake_deg}
-                  onChange={(e) => updateField("rake_deg", Number(e.target.value))}
-                />
-              </label>
-
-              <div className="compact-two-sliders">
-                <label className="slider-control">
-                  <div className="slider-head">
-                    <span>{t.yawLabel}</span>
-                    <span className="slider-val">{`${setup.yaw_deg.toFixed(1)} deg`}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={10}
-                    step={0.5}
-                    value={setup.yaw_deg}
-                    onChange={(e) => updateField("yaw_deg", Number(e.target.value))}
-                  />
-                </label>
-
-                <label className="slider-control">
-                  <div className="slider-head">
-                    <span>{t.airDensityLabel}</span>
-                    <span className="slider-val">{`${setup.air_density.toFixed(3)}`}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1.0}
-                    max={1.4}
-                    step={0.005}
-                    value={setup.air_density}
-                    onChange={(e) => updateField("air_density", Number(e.target.value))}
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* DRS ACTUATOR SWITCH */}
-            <div className="drs-panel">
-              <div className="drs-panel-head">
-                <span className="field-label">{t.drsActuatorLabel}</span>
-                <button
-                  type="button"
-                  className={`drs-toggle-btn ${setup.drs_open ? "drs-toggle-active" : ""}`}
-                  aria-pressed={setup.drs_open}
-                  onClick={() => updateField("drs_open", !setup.drs_open)}
-                >
-                  {setup.drs_open ? "OPEN" : "CLOSED"}
-                </button>
-              </div>
-              <p className="drs-hint">{t.drsEffectHint}</p>
-            </div>
-          </aside>
-
-          {/* ACTIVE TAB STAGE */}
-          <section className="stage-column">
-            <Suspense fallback={<div className="lazy-fallback">{t.loadingModule}</div>}>
-              {activeTab === "tunnel" && (
-                <div className="workbench-stack">
-                  <WindTunnel3D
-                    setup={setup}
-                    aero={aero}
-                    paused={simPaused}
-                    onTogglePause={() => setSimPaused((v) => !v)}
-                    resetSignal={cameraResetSeq}
-                    onResetCamera={() => setCameraResetSeq((n) => n + 1)}
-                    t={t}
-                  />
-                  <CpProfileChart aero={aero} t={t} />
-                </div>
-              )}
-
-              {activeTab === "polar" && <DragPolarTab polar={polar} t={t} />}
-
-              {activeTab === "lapsim" && (
-                <LapSimTab
-                  lapSim={lapSim}
-                  selectedCircuit={selectedCircuit}
-                  onSelectCircuit={setSelectedCircuit}
-                  onApplyRecommended={applyRecommended}
-                  t={t}
-                />
-              )}
-
-              {activeTab === "fia" && (
-                <FiaExportTab
-                  report={fiaReport}
-                  teamName={teamName}
-                  sessionLabel={sessionLabel}
-                  notes={notes}
-                  circuitId={selectedCircuit}
-                  onChangeTeamName={setTeamName}
-                  onChangeSessionLabel={setSessionLabel}
-                  onChangeNotes={setNotes}
-                  onChangeCircuitId={setSelectedCircuit}
-                  t={t}
-                />
-              )}
-            </Suspense>
-          </section>
-        </div>
+        {/* RIGHT COLLAPSIBLE SOLVER / COMPARE / OPTIMIZE / EXPORT DRAWER */}
+        <Suspense fallback={<aside className="cad-rail cad-rail-right" />}>
+          <SolverDrawer
+            collapsed={rightCollapsed}
+            onToggleCollapse={() => setRightCollapsed((v) => !v)}
+            activePanel={activePanel}
+            onChangePanel={setActivePanel}
+            setup={setup}
+            baselineA={baselineA}
+            aero={aero}
+            components={components}
+            polar={polar}
+            lapSim={lapSim}
+            fiaReport={fiaReport}
+            selectedCircuit={selectedCircuit}
+            onSelectCircuit={setSelectedCircuit}
+            selectedComponent={selectedComponent}
+            onSelectComponent={handleSelectComponent}
+            pitotActive={pitotActive}
+            onTogglePitot={() => setPitotActive((v) => !v)}
+            pitotPos={pitotPos}
+            pitotData={pitotData}
+            onMovePitot={setPitotPos}
+            onApplySetup={(next) => {
+              setTransientPlaying(false);
+              setSetup(next);
+            }}
+            onApplyRecommended={handleApplyRecommended}
+            onLockBaselineA={() => setBaselineA(setup)}
+            onSwapAB={handleSwapAB}
+            teamName={teamName}
+            sessionLabel={sessionLabel}
+            notes={notes}
+            onChangeTeamName={setTeamName}
+            onChangeSessionLabel={setSessionLabel}
+            onChangeNotes={setNotes}
+            t={t}
+          />
+        </Suspense>
       </main>
 
-      {/* FOOTER */}
-      <footer className="app-footer">
-        <div className="app-footer-inner">
-          <span>{t.footerLeft}</span>
-          <span>{t.footerRight}</span>
-        </div>
-      </footer>
+      {/* PERSISTENT BOTTOM TRANSIENT SCRUBBER & LIVE TELEMETRY OSCILLOSCOPE DOCK */}
+      <Suspense fallback={<div className="transient-dock" />}>
+        <TransientDock
+          setup={setup}
+          aero={aero}
+          transientTime={transientTime}
+          transientPlaying={transientPlaying}
+          onToggleTransientPlay={() => setTransientPlaying((v) => !v)}
+          onScrubTransient={handleScrubTransient}
+          onUpdateField={updateField}
+          lang={lang}
+          t={t}
+        />
+      </Suspense>
 
       {showShortcuts && (
         <aside
-          className="shortcut-legend-popover"
+          className="cad-shortcuts-popover"
           role="dialog"
           aria-label={t.shortcutsTitle}
           data-testid="shortcut-legend"
         >
-          <div className="shortcut-legend-head">
+          <div className="cad-shortcuts-head">
             <span>{t.shortcutsTitle}</span>
-            <button
-              type="button"
-              className="shortcut-close-btn"
-              onClick={() => setShowShortcuts(false)}
-              aria-label={t.shortcutClose}
-            >
+            <button type="button" className="micro-btn" onClick={() => setShowShortcuts(false)}>
               ESC
             </button>
           </div>
-          <ul className="shortcut-legend-list">
+          <ul className="cad-shortcuts-list">
             <li>
-              <kbd className="shortcut-kbd">1-4</kbd>
+              <kbd>1-5</kbd>
               <span>{t.shortcutTabs}</span>
             </li>
             <li>
-              <kbd className="shortcut-kbd">Space</kbd>
+              <kbd>Space</kbd>
               <span>{t.shortcutPlayPause}</span>
             </li>
             <li>
-              <kbd className="shortcut-kbd">R</kbd>
+              <kbd>R</kbd>
               <span>{t.shortcutResetCam}</span>
             </li>
             <li>
-              <kbd className="shortcut-kbd">L</kbd>
+              <kbd>L</kbd>
               <span>{t.shortcutLocale}</span>
             </li>
             <li>
-              <kbd className="shortcut-kbd">?</kbd>
+              <kbd>?</kbd>
               <span>{t.shortcutLegend}</span>
             </li>
           </ul>

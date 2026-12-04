@@ -370,8 +370,8 @@ describe("FIA Homologation Export, SHA-256 & Presets", () => {
     expect(r1.csv_telemetry).toContain("predicted_lap_time,");
   });
 
-  it("evaluates all four built-in aero presets cleanly with expected stall signature", () => {
-    expect(AERO_PRESETS).toHaveLength(4);
+  it("evaluates all five built-in aero presets cleanly with expected stall signature", () => {
+    expect(AERO_PRESETS).toHaveLength(5);
     for (const preset of AERO_PRESETS) {
       const res = evaluateAero(preset.setup);
       expect(res.downforce_n).toBeGreaterThan(0);

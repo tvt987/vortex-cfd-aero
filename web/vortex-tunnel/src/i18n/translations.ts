@@ -135,6 +135,42 @@ export interface TranslationDict {
   shortcutLocale: string;
   shortcutLegend: string;
   shortcutClose: string;
+  camTop: string;
+  camVortex: string;
+  sectionSliceOff: string;
+  sectionSliceLong: string;
+  sectionSliceLat: string;
+  pitotRakeToggle: string;
+  pitotLiveTitle: string;
+  pitotPanelTitle: string;
+  lightingStudio: string;
+  lightingSchlieren: string;
+  aeroTreeTitle: string;
+  componentTreeLabel: string;
+  allAssemblies: string;
+  resetShort: string;
+  lockBaselineShort: string;
+  wingTrimLabel: string;
+  transientDockTitle: string;
+  transientRunBtn: string;
+  transientScrubberLabel: string;
+  speedShort: string;
+  yawShort: string;
+  frontRhShort: string;
+  rearRhShort: string;
+  oscilloscopeTitle: string;
+  solverDrawerTitle: string;
+  drawerInspect: string;
+  drawerCompare: string;
+  drawerOptimize: string;
+  drawerPolar: string;
+  drawerExport: string;
+  fullCarBreakdownTitle: string;
+  abDiffTitle: string;
+  optimizerTitle: string;
+  applyOptimizerBtn: string;
+  apiLiveBadge: string;
+  apiTwinBadge: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -154,11 +190,11 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     tab02Short: "02 // DRAG POLAR",
     tab03Short: "03 // LAP SIM",
     tab04Short: "04 // FIA EXPORT",
-    camIso: "TUNNEL ISO",
-    camDiffuser: "DIFFUSER UNDERFLOOR",
-    camSide: "SIDE PROFILE",
-    toggleStreamlines: "STREAMLINES",
-    toggleCpMap: "CP SURFACE MAP",
+    camIso: "ISO",
+    camDiffuser: "DIFFUSER",
+    camSide: "SIDE",
+    toggleStreamlines: "FLOW",
+    toggleCpMap: "CP MAP",
     webglMode: "WEBGL 3D",
     svgFallbackMode: "SVG SCHEMATIC",
     controlsTitle: "WIND-TUNNEL AERODYNAMIC CONTROLS",
@@ -271,6 +307,42 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     shortcutLocale: "Toggle EN / VI language",
     shortcutLegend: "Toggle shortcut legend",
     shortcutClose: "Close legend",
+    camTop: "TOP",
+    camVortex: "VORTEX",
+    sectionSliceOff: "SLICE",
+    sectionSliceLong: "SLICE Y-X",
+    sectionSliceLat: "SLICE Y-Z",
+    pitotRakeToggle: "PITOT",
+    pitotLiveTitle: "3D KIEL-PROBE PITOT RAKE",
+    pitotPanelTitle: "3D PITOT-RAKE WAKE PROBE",
+    lightingStudio: "STUDIO",
+    lightingSchlieren: "DAYLIGHT",
+    aeroTreeTitle: "AERO ASSEMBLY TREE",
+    componentTreeLabel: "6-COMPONENT TREE",
+    allAssemblies: "ALL",
+    resetShort: "RST",
+    lockBaselineShort: "LOCK A",
+    wingTrimLabel: "AERO TRIM & DENSITY",
+    transientDockTitle: "TRANSIENT TIME-DOMAIN SCRUBBER",
+    transientRunBtn: "PLAY LAP",
+    transientScrubberLabel: "Transient timeline seconds",
+    speedShort: "SPEED",
+    yawShort: "YAW (0-12)",
+    frontRhShort: "FRONT RIDE H",
+    rearRhShort: "REAR RIDE H",
+    oscilloscopeTitle: "LIVE TELEMETRY OSCILLOSCOPE",
+    solverDrawerTitle: "CFD SOLVER & COMPARE",
+    drawerInspect: "INSPECT",
+    drawerCompare: "A/B",
+    drawerOptimize: "OPT",
+    drawerPolar: "POLAR",
+    drawerExport: "EXPORT",
+    fullCarBreakdownTitle: "6-ASSEMBLY FORCE SPLIT",
+    abDiffTitle: "A/B BASELINE VS ACTIVE DIFF",
+    optimizerTitle: "CONSTRAINED L/D OPTIMIZER",
+    applyOptimizerBtn: "APPLY OPTIMAL TO 3D TUNNEL",
+    apiLiveBadge: "LIVE API",
+    apiTwinBadge: "DETERMINISTIC TWIN",
   },
   vi: {
     brandTitle: "VORTEX CFD AERO",
@@ -405,5 +477,41 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     shortcutLocale: "Chuyen doi ngon ngu EN / VI",
     shortcutLegend: "Bat / tat bang phim tat",
     shortcutClose: "Dong bang phim tat",
+    camTop: "NHIN TU TREN",
+    camVortex: "XOAY DUOI CANH",
+    sectionSliceOff: "TAT MAT CAT",
+    sectionSliceLong: "MAT CAT Y-X",
+    sectionSliceLat: "MAT CAT Y-Z",
+    pitotRakeToggle: "DAU DO PITOT",
+    pitotLiveTitle: "DAU DO KHI DONG PITOT 3D",
+    pitotPanelTitle: "CAM BIEN PITOT VUNG XOAY",
+    lightingStudio: "HAM GIO TOI",
+    lightingSchlieren: "ANH SANG SCHLIEREN",
+    aeroTreeTitle: "CAY CUM KHI DONG",
+    componentTreeLabel: "6 CUM KHI DONG HOC",
+    allAssemblies: "TAT CA",
+    resetShort: "MAC DINH",
+    lockBaselineShort: "KHOA A",
+    wingTrimLabel: "TINH CHINH CANH & KHI",
+    transientDockTitle: "THANH THOI GIAN QUA DO",
+    transientRunBtn: "CHAY VONG",
+    transientScrubberLabel: "Thanh truot thoi gian qua do",
+    speedShort: "TOC DO",
+    yawShort: "YAW (0-12)",
+    frontRhShort: "GAM TRUOC",
+    rearRhShort: "GAM SAU",
+    oscilloscopeTitle: "DAO DONG KY TELEMETRY",
+    solverDrawerTitle: "BO GIAI & SO SANH CFD",
+    drawerInspect: "SOI CUM",
+    drawerCompare: "SO SANH",
+    drawerOptimize: "TOI UU",
+    drawerPolar: "CUC LUC",
+    drawerExport: "XUAT FILE",
+    fullCarBreakdownTitle: "PHAN BO LUC 6 CUM XE",
+    abDiffTitle: "SO SANH A/B CO SO VS HIEN TAI",
+    optimizerTitle: "TOI UU DA BIEN CO RANG BUOC",
+    applyOptimizerBtn: "AP DUNG TOI UU VAO HAM GIO 3D",
+    apiLiveBadge: "LIVE API",
+    apiTwinBadge: "DETERMINISTIC TWIN",
   },
 };

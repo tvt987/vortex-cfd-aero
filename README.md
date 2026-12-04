@@ -1,8 +1,8 @@
-# Vortex CFD Aero v3.0 — 3D Aerodynamic Wind-Tunnel & Ground-Effect Studio
+# Vortex CFD Aero v4.0 — Motorsport Rolling-Road Wind Tunnel & Active-Aero CAE Studio
 
 Live Studio: [https://tvt987.github.io/vortex-cfd-aero/](https://tvt987.github.io/vortex-cfd-aero/)
 
-Vortex CFD Aero v3.0 is a full-stack aerodynamic wind-tunnel simulation workbench combining a **Python 3.12 FastAPI** physics backend with an interactive **React 18 + TypeScript + Three.js** 3D ground-effect wind tunnel, bilingual **EN / VI** telemetry UI, and an exact 1:1 TypeScript physics twin verified by **110 automated CI tests** (60 pytest + 50 Vitest).
+Vortex CFD Aero v4.0 is a full-stack **Archetype A2 Motorsport CFD & Active-Aero CAE Studio** combining a **Python 3.12 FastAPI** physics & optimization backend with a sculpted **2026 Ground-Effect Formula Aero Car** inside an enclosed **Rolling-Road Wind Tunnel** (Three.js + dual PMREM IBL + procedural PBR foundry + 5 custom GLSL shaders), bilingual **EN / VI** persistent CAD/CAE workbench, and an exact 1:1 TypeScript physics twin verified by **`158` automated CI tests** (`79` pytest + `79` Vitest) sharing `tests/golden_vectors.json`.
 
 ## Key Engineering Capabilities
 

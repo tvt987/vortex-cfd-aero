@@ -10,12 +10,16 @@ import math
 from dataclasses import dataclass
 
 from .schemas import (
+    AeroComponentId,
     AeroEvaluateResponse,
     AeroSetupRequest,
     BalanceState,
     CircuitId,
     CircuitSummary,
     ComplianceStatus,
+    ComponentAeroStatus,
+    ComponentBreakdownResponse,
+    ComponentContribution,
     CpStation,
     DragPolarResponse,
     ExportSetupRequest,
@@ -23,10 +27,16 @@ from .schemas import (
     FiaCheckItem,
     LapSimRequest,
     LapSimResponse,
+    OptimizeAeroRequest,
+    OptimizeAeroResponse,
+    ParetoCandidate,
+    PitotProbeRequest,
+    PitotProbeResponse,
     PolarPoint,
     RideHeightSweepPoint,
     SectorDelta,
     StallRegime,
+    WakeZoneType,
 )
 
 # Physical constants (matched identically in TypeScript physics twin)
@@ -704,6 +714,8 @@ def export_fia_setup(req: ExportSetupRequest) -> ExportSetupResponse:
         f"fia_overall_status,{overall},status",
     ]
     csv_telemetry = "\n".join(csv_lines) + "\n"
+    openfoam_dict = generate_openfoam_control_dict(req, req.circuit_id)
+    aero_map_csv = generate_aero_map_csv(req)
 
     return ExportSetupResponse(
         certificate_id=cert_id,
@@ -717,4 +729,438 @@ def export_fia_setup(req: ExportSetupRequest) -> ExportSetupResponse:
         aero_snapshot=aero,
         circuit_prediction=circuit_pred,
         csv_telemetry=csv_telemetry,
+        openfoam_control_dict=openfoam_dict,
+        aero_map_csv=aero_map_csv,
+    )
+
+
+def generate_openfoam_control_dict(req: AeroSetupRequest, circuit_id: CircuitId = "silverstone") -> str:
+    """Generate a standards-compliant OpenFOAM v2406 system/controlDict with forceCoeffs functionObject."""
+    aero = evaluate_aero(req)
+    yaw_rad = math.radians(req.yaw_deg)
+    ux = -aero.velocity_ms * math.cos(yaw_rad)
+    uz = aero.velocity_ms * math.sin(yaw_rad)
+    drag_x = -math.cos(yaw_rad)
+    drag_z = math.sin(yaw_rad)
+    nu = AIR_DYNAMIC_VISCOSITY / max(req.air_density, 0.5)
+    return (
+        "/*--------------------------------*- C++ -*----------------------------------*\\\n"
+        "| =========                 |                                                 |\n"
+        "| \\\\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |\n"
+        "|  \\\\    /   O peration     | Version:  v2406 (Vortex CFD Aero Export)        |\n"
+        "|   \\\\  /    A nd           | Circuit:  " + f"{circuit_id.upper():<36}" + "|\n"
+        "|    \\\\/     M anipulation  |                                                 |\n"
+        "\\*---------------------------------------------------------------------------*/\n"
+        "FoamFile\n"
+        "{\n"
+        "    version     2.0;\n"
+        "    format      ascii;\n"
+        "    class       dictionary;\n"
+        "    location    \"system\";\n"
+        "    object      controlDict;\n"
+        "}\n"
+        "// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //\n\n"
+        "application     simpleFoam;\n"
+        "startFrom       startTime;\n"
+        "startTime       0;\n"
+        "stopAt          endTime;\n"
+        "endTime         1500;\n"
+        "deltaT          1;\n"
+        "writeControl    timeStep;\n"
+        "writeInterval   250;\n"
+        "purgeWrite      2;\n"
+        "writeFormat     binary;\n"
+        "writePrecision  8;\n"
+        "timePrecision   6;\n"
+        "runTimeModifiable true;\n\n"
+        "// Freestream U_inf = (" + f"{ux:.3f} 0.000 {uz:.3f}" + ") m/s | nu = " + f"{nu:.6e}" + " m^2/s\n"
+        "// Setup: h_ride=" + f"{req.ride_height_mm:.1f}mm FW={req.front_wing_deg:.1f}deg RW={req.rear_wing_deg:.1f}deg Rake={req.rake_deg:.2f}deg DRS={'OPEN' if req.drs_open else 'CLOSED'}\n\n"
+        "functions\n"
+        "{\n"
+        "    forceCoeffs1\n"
+        "    {\n"
+        "        type            forceCoeffs;\n"
+        "        libs            (forces);\n"
+        "        writeControl    timeStep;\n"
+        "        writeInterval   10;\n"
+        "        patches         (frontWing sidepods venturiFloor diffuser rearWing wheels);\n"
+        "        rho             rhoInf;\n"
+        "        rhoInf          " + f"{req.air_density:.4f};\n"
+        "        liftDir         (0 -1 0);\n"
+        "        dragDir         (" + f"{drag_x:.5f} 0 {drag_z:.5f});\n"
+        "        CofR            (0.000 " + f"{req.ride_height_mm / 1000.0:.4f} 0.000);\n"
+        "        pitchAxis       (0 0 1);\n"
+        "        magUInf         " + f"{aero.velocity_ms:.3f};\n"
+        "        lRef            " + f"{CHAR_LENGTH_M:.3f};\n"
+        "        Aref            " + f"{req.frontal_area_m2:.3f};\n"
+        "    }\n"
+        "}\n"
+    )
+
+
+def generate_aero_map_csv(req: AeroSetupRequest) -> str:
+    """Generate a 2D ride-height x speed aerodynamic map CSV matrix."""
+    rows = [
+        "ride_height_mm,speed_kmh,cl_total,cd_total,l_over_d,downforce_kn,drag_kn,front_balance_pct,porpoising_index,stall_regime"
+    ]
+    for rh in (16.0, 18.0, 20.0, 24.0, 30.0, 40.0):
+        for spd in (160.0, 240.0, 300.0, 340.0):
+            st = evaluate_aero(req.model_copy(update={"ride_height_mm": rh, "speed_kmh": spd}))
+            rows.append(
+                f"{rh:.1f},{spd:.1f},{st.cl_total:.4f},{st.cd_total:.4f},{st.l_over_d:.4f},"
+                f"{st.downforce_n / 1000.0:.3f},{st.drag_n / 1000.0:.3f},{st.front_balance_pct:.2f},"
+                f"{st.porpoising_index:.2f},{st.stall_regime}"
+            )
+    return "\n".join(rows) + "\n"
+
+
+def compute_component_breakdown(req: AeroSetupRequest) -> ComponentBreakdownResponse:
+    """Decompose total CL, CD, Downforce, and Drag across the 6 F1 aero assemblies with exact conservation."""
+    aero = evaluate_aero(req)
+    q_a = aero.dynamic_pressure_pa * aero.frontal_area_m2
+
+    # Exact downforce conservation: sum(cl_i) == cl_total
+    # Venturi floor + diffuser split the underfloor ground-effect CL; sidepods + wheels carry small bodywork lift/loss
+    cl_fw = aero.cl_front
+    cl_rw = aero.cl_rear
+    cl_floor_core = aero.cl_floor * 0.68
+    cl_diffuser = aero.cl_floor * 0.27
+    cl_sidepods = aero.cl_floor * 0.08
+    # Wheels generate slight positive lift (negative downforce) due to rotating tire wake; remainder locks exact sum
+    cl_wheels = aero.cl_total - (cl_fw + cl_rw + cl_floor_core + cl_diffuser + cl_sidepods)
+
+    # Exact drag conservation: sum(cd_i) == cd_total
+    # Base aerodynamic drag shares for exposed open-wheel 2026 F1 architecture
+    drs_rw_scale = 0.42 if req.drs_open else 1.0
+    raw_weights = {
+        "wheels": 0.31,
+        "rear_wing": (0.21 + 0.005 * req.rear_wing_deg) * drs_rw_scale,
+        "front_wing": 0.16 + 0.004 * req.front_wing_deg,
+        "sidepods": 0.14 + 0.004 * abs(req.yaw_deg),
+        "venturi_floor": 0.09 + (0.04 if aero.porpoising_stall_active else 0.0),
+        "diffuser": 0.09 + 0.015 * req.rake_deg,
+    }
+    w_sum = sum(raw_weights.values())
+    cd_map = {k: aero.cd_total * (w / w_sum) for k, w in raw_weights.items()}
+
+    specs: list[tuple[AeroComponentId, str, float, float, float, ComponentAeroStatus]] = [
+        (
+            "front_wing",
+            "Front Wing & Cascade Endplates",
+            cl_fw,
+            cd_map["front_wing"],
+            aero.cp_profile[1].cp_lower,
+            "HIGH_LOAD" if req.front_wing_deg >= 14.0 else "OPTIMAL",
+        ),
+        (
+            "sidepods",
+            "Undercut Sidepods & Monocoque",
+            cl_sidepods,
+            cd_map["sidepods"],
+            aero.cp_profile[7].cp_upper,
+            "HIGH_LOAD" if req.yaw_deg >= 6.0 else "OPTIMAL",
+        ),
+        (
+            "venturi_floor",
+            "Venturi Underfloor & Fences",
+            cl_floor_core,
+            cd_map["venturi_floor"],
+            aero.underfloor_suction_cp_min,
+            "STALL_RISK" if aero.porpoising_stall_active else ("HIGH_LOAD" if req.ride_height_mm <= 21.0 else "OPTIMAL"),
+        ),
+        (
+            "diffuser",
+            "Twin-Tunnel Diffuser & Beam Wing",
+            cl_diffuser,
+            cd_map["diffuser"],
+            aero.cp_profile[10].cp_lower,
+            "STALL_RISK" if aero.porpoising_stall_active else "OPTIMAL",
+        ),
+        (
+            "rear_wing",
+            "Rear Wing & Active DRS Flap",
+            cl_rw,
+            cd_map["rear_wing"],
+            aero.cp_profile[13].cp_lower,
+            "DRS_RELIEF" if req.drs_open else ("HIGH_LOAD" if req.rear_wing_deg >= 18.0 else "OPTIMAL"),
+        ),
+        (
+            "wheels",
+            "18-in Slick Wheels & Suspension",
+            cl_wheels,
+            cd_map["wheels"],
+            0.34,
+            "HIGH_LOAD" if req.speed_kmh >= 310.0 else "OPTIMAL",
+        ),
+    ]
+
+    cl_den = max(aero.cl_total, 1e-6)
+    cd_den = max(aero.cd_total, 1e-6)
+    out: list[ComponentContribution] = []
+    for cid, name, cl_c, cd_c, cp_mean, status in specs:
+        df_n = q_a * cl_c
+        dr_n = q_a * cd_c
+        out.append(
+            ComponentContribution(
+                component_id=cid,
+                name=name,
+                cl_contrib=_round(cl_c, 4),
+                cd_contrib=_round(cd_c, 4),
+                downforce_n=_round(df_n, 2),
+                drag_n=_round(dr_n, 2),
+                downforce_share_pct=_round((cl_c / cl_den) * 100.0, 2),
+                drag_share_pct=_round((cd_c / cd_den) * 100.0, 2),
+                local_cp_mean=_round(cp_mean, 3),
+                l_over_d_local=_round(cl_c / max(cd_c, 1e-4), 3),
+                status=status,
+            )
+        )
+
+    return ComponentBreakdownResponse(
+        total_cl=aero.cl_total,
+        total_cd=aero.cd_total,
+        total_downforce_n=aero.downforce_n,
+        total_drag_n=aero.drag_n,
+        components=out,
+    )
+
+
+def sample_pitot_rake(req: PitotProbeRequest) -> PitotProbeResponse:
+    """Sample deterministic 3D wind-tunnel local velocity, Cp, pressure loss, turbulence & vorticity."""
+    aero = evaluate_aero(req)
+    v_inf = aero.velocity_ms
+    q_inf = aero.dynamic_pressure_pa
+    x = _clamp(req.x_m, -3.8, 3.2)
+    y = _clamp(req.y_m, 0.02, 1.8)
+    z = _clamp(req.z_m, -1.5, 1.5)
+
+    stall_sev = _clamp((STALL_THRESHOLD_MM - req.ride_height_mm) / 3.0, 0.0, 1.0) if aero.porpoising_stall_active else 0.0
+    rh_m = 0.08 + ((req.ride_height_mm - 15.0) / 45.0) * 0.14
+
+    # 1. Underfloor Venturi high-speed suction jet
+    venturi_g = (
+        math.exp(-(((x + 0.15) / 1.05) ** 2))
+        * math.exp(-(((y - rh_m * 0.65) / max(rh_m * 0.85, 0.06)) ** 2))
+        * math.exp(-((abs(z) / 0.66) ** 2.4))
+    )
+    # 2. Rear wingtip counter-rotating vortices at z = +/- 0.56, y ~ 0.90, x < -1.9
+    vortex_side = min(abs(z - 0.56), abs(z + 0.56))
+    vortex_g = (
+        (1.0 if x < -1.75 else math.exp(-(((x + 1.75) / 0.35) ** 2)))
+        * math.exp(-(((x + 2.55) / 1.45) ** 2))
+        * math.exp(-(((y - (0.90 - 0.14 * (1.0 if req.drs_open else 0.0))) / 0.22) ** 2))
+        * math.exp(-((vortex_side / 0.22) ** 2))
+    )
+    # 3. Diffuser expansion upwash wake
+    diffuser_g = (
+        math.exp(-(((x + 2.05) / 0.85) ** 2))
+        * math.exp(-(((y - 0.34) / 0.24) ** 2))
+        * math.exp(-((abs(z) / 0.58) ** 2))
+    )
+    # 4. Exposed front/rear tire turbulent wakes at z = +/- 0.85
+    tire_side = min(abs(z - 0.85), abs(z + 0.85))
+    tire_g = (
+        (1.0 if x < 1.35 else 0.0)
+        * math.exp(-(((y - 0.36) / 0.30) ** 2))
+        * math.exp(-((tire_side / 0.24) ** 2))
+        * _clamp((1.4 - x) / 3.8, 0.15, 1.0)
+    )
+    # 5. DRS slot jet directly behind rear wing
+    drs_g = (
+        math.exp(-(((x + 2.35) / 0.72) ** 2))
+        * math.exp(-(((y - 0.86) / 0.18) ** 2))
+        * math.exp(-((abs(z) / 0.48) ** 2))
+    )
+
+    venturi_boost = venturi_g * (0.58 * (1.0 - 0.55 * stall_sev)) * _clamp(-aero.underfloor_suction_cp_min / 2.3, 0.45, 1.25)
+    drs_boost = drs_g * (0.18 if req.drs_open else -0.14)
+    wake_loss = tire_g * 0.34 + diffuser_g * 0.16 + vortex_g * 0.14 + venturi_g * stall_sev * 0.28
+
+    vel_ratio = _clamp(1.0 + venturi_boost + drs_boost - wake_loss, 0.32, 1.82)
+    local_v = v_inf * vel_ratio
+
+    # Bernoulli local pressure coefficient Cp = 1 - (V/V_inf)^2 + total pressure loss term
+    loss_coeff = _clamp(wake_loss * 1.15 + stall_sev * venturi_g * 0.65, 0.0, 0.92)
+    local_cp = _clamp(1.0 - (vel_ratio**2) - loss_coeff * 0.25, -3.2, 0.98)
+    pt_loss = q_inf * loss_coeff
+
+    # Turbulence intensity (%) & streamwise vorticity (s^-1)
+    ti_pct = _clamp(
+        0.65 + tire_g * 14.5 + diffuser_g * 9.5 + vortex_g * 11.0 * (0.65 if req.drs_open else 1.0) + stall_sev * venturi_g * 22.0,
+        0.4,
+        38.0,
+    )
+    vorticity = _clamp(
+        (v_inf / 70.0)
+        * (vortex_g * 185.0 * (0.62 if req.drs_open else 1.0) + diffuser_g * 78.0 + tire_g * 62.0 + venturi_g * (28.0 + 90.0 * stall_sev)),
+        1.2,
+        420.0,
+    )
+
+    zone: WakeZoneType = "FREESTREAM"
+    if stall_sev > 0.15 and venturi_g > 0.30:
+        zone = "STALL_TURBULENCE"
+    elif venturi_g >= max(vortex_g, diffuser_g, tire_g, drs_g) and venturi_g > 0.28:
+        zone = "VENTURI_JET"
+    elif vortex_g >= max(diffuser_g, tire_g, drs_g) and vortex_g > 0.28:
+        zone = "WINGTIP_VORTEX"
+    elif req.drs_open and drs_g > 0.32:
+        zone = "DRS_SLOT_JET"
+    elif diffuser_g >= tire_g and diffuser_g > 0.28:
+        zone = "DIFFUSER_UPWASH"
+    elif tire_g > 0.28:
+        zone = "TIRE_WAKE"
+
+    return PitotProbeResponse(
+        x_m=_round(x, 3),
+        y_m=_round(y, 3),
+        z_m=_round(z, 3),
+        freestream_velocity_ms=_round(v_inf, 3),
+        local_velocity_ms=_round(local_v, 3),
+        local_velocity_kmh=_round(local_v * 3.6, 2),
+        velocity_ratio=_round(vel_ratio, 4),
+        local_cp=_round(local_cp, 3),
+        total_pressure_loss_pa=_round(pt_loss, 2),
+        turbulence_intensity_pct=_round(ti_pct, 2),
+        vorticity_s_inv=_round(vorticity, 2),
+        wake_zone=zone,
+    )
+
+
+def optimize_aero_setup(req: OptimizeAeroRequest) -> OptimizeAeroResponse:
+    """Constrained multi-variable Downforce-vs-Drag-Polar & Balance optimizer with Pareto frontier."""
+    base_aero = evaluate_aero(req)
+    base_lap = simulate_circuit(req, req.circuit_id).predicted_lap_s
+
+    fw_grid = [2.0, 4.5, 7.0, 9.5, 12.0, 14.5, 17.0]
+    rw_grid = [2.0, 5.0, 8.0, 11.0, 14.0, 17.0, 20.0, 23.0]
+    rh_floor = max(18.0, req.min_ride_height_mm)
+    rh_grid = sorted({round(rh_floor, 1), 19.5, 21.0, 23.0, 26.0, 30.0})
+    rh_grid = [r for r in rh_grid if r >= req.min_ride_height_mm - 1e-6 and r <= 45.0]
+    if not rh_grid:
+        rh_grid = [_clamp(req.min_ride_height_mm, 15.0, 45.0)]
+    rake_grid = [0.5, 0.9, 1.3, 1.7]
+
+    evaluated = 0
+    feasible: list[ParetoCandidate] = []
+    all_candidates: list[ParetoCandidate] = []
+
+    for fw in fw_grid:
+        for rw in rw_grid:
+            for rh in rh_grid:
+                for rake in rake_grid:
+                    evaluated += 1
+                    cand_req = req.model_copy(
+                        update={
+                            "front_wing_deg": fw,
+                            "rear_wing_deg": rw,
+                            "ride_height_mm": rh,
+                            "rake_deg": rake,
+                        }
+                    )
+                    st = evaluate_aero(cand_req)
+                    # Fast balance/porpoising/CL/CD filter before lap sim
+                    in_bal = req.balance_min_pct <= st.front_balance_pct <= req.balance_max_pct
+                    in_porp = st.porpoising_index <= req.max_porpoising_index and not st.porpoising_stall_active
+                    in_cl = st.cl_total >= req.min_cl
+                    in_cd = st.cd_total <= req.max_cd
+                    if in_bal and in_porp and in_cl and in_cd:
+                        lap_s = simulate_circuit(cand_req, req.circuit_id).predicted_lap_s
+                        cand = ParetoCandidate(
+                            front_wing_deg=fw,
+                            rear_wing_deg=rw,
+                            ride_height_mm=rh,
+                            rake_deg=rake,
+                            cl_total=st.cl_total,
+                            cd_total=st.cd_total,
+                            l_over_d=st.l_over_d,
+                            front_balance_pct=st.front_balance_pct,
+                            porpoising_index=st.porpoising_index,
+                            predicted_lap_s=lap_s,
+                        )
+                        feasible.append(cand)
+                    elif len(all_candidates) < 24 and not st.porpoising_stall_active:
+                        lap_s = simulate_circuit(cand_req, req.circuit_id).predicted_lap_s
+                        all_candidates.append(
+                            ParetoCandidate(
+                                front_wing_deg=fw,
+                                rear_wing_deg=rw,
+                                ride_height_mm=rh,
+                                rake_deg=rake,
+                                cl_total=st.cl_total,
+                                cd_total=st.cd_total,
+                                l_over_d=st.l_over_d,
+                                front_balance_pct=st.front_balance_pct,
+                                porpoising_index=st.porpoising_index,
+                                predicted_lap_s=lap_s,
+                            )
+                        )
+
+    relaxed = False
+    pool = feasible
+    if not pool:
+        relaxed = True
+        pool = all_candidates or [
+            ParetoCandidate(
+                front_wing_deg=req.front_wing_deg,
+                rear_wing_deg=req.rear_wing_deg,
+                ride_height_mm=max(18.5, req.ride_height_mm),
+                rake_deg=req.rake_deg,
+                cl_total=base_aero.cl_total,
+                cd_total=base_aero.cd_total,
+                l_over_d=base_aero.l_over_d,
+                front_balance_pct=base_aero.front_balance_pct,
+                porpoising_index=base_aero.porpoising_index,
+                predicted_lap_s=base_lap,
+            )
+        ]
+
+    if req.objective == "MAX_LD":
+        best = max(pool, key=lambda c: (c.l_over_d, -c.predicted_lap_s))
+    elif req.objective == "MAX_DOWNFORCE":
+        best = max(pool, key=lambda c: (c.cl_total, c.l_over_d))
+    else:
+        best = min(pool, key=lambda c: (c.predicted_lap_s, -c.l_over_d))
+
+    # Extract non-dominated Pareto frontier (minimize CD, maximize CL), sorted by ascending CD
+    sorted_by_cd = sorted(pool, key=lambda c: (c.cd_total, -c.cl_total))
+    pareto: list[ParetoCandidate] = []
+    max_cl_seen = -1.0
+    for c in sorted_by_cd:
+        if c.cl_total > max_cl_seen + 1e-4:
+            pareto.append(c)
+            max_cl_seen = c.cl_total
+    # Subsample cleanly to <= 14 evenly distributed points if dense
+    if len(pareto) > 14:
+        step = (len(pareto) - 1) / 13.0
+        pareto = [pareto[round(i * step)] for i in range(14)]
+
+    opt_req = AeroSetupRequest(
+        speed_kmh=req.speed_kmh,
+        ride_height_mm=best.ride_height_mm,
+        front_wing_deg=best.front_wing_deg,
+        rear_wing_deg=best.rear_wing_deg,
+        rake_deg=best.rake_deg,
+        drs_open=req.drs_open,
+        air_density=req.air_density,
+        yaw_deg=req.yaw_deg,
+        frontal_area_m2=req.frontal_area_m2,
+    )
+    opt_aero = evaluate_aero(opt_req)
+
+    return OptimizeAeroResponse(
+        objective=req.objective,
+        circuit_id=req.circuit_id,
+        feasible_count=len(feasible),
+        evaluated_count=evaluated,
+        constraints_relaxed=relaxed,
+        optimal_setup=opt_req,
+        optimal_aero=opt_aero,
+        optimal_lap_s=_round(best.predicted_lap_s, 3),
+        baseline_lap_s=_round(base_lap, 3),
+        delta_cl=_round(opt_aero.cl_total - base_aero.cl_total, 4),
+        delta_cd=_round(opt_aero.cd_total - base_aero.cd_total, 4),
+        delta_l_over_d=_round(opt_aero.l_over_d - base_aero.l_over_d, 4),
+        delta_lap_s=_round(best.predicted_lap_s - base_lap, 3),
+        pareto_frontier=pareto,
     )
