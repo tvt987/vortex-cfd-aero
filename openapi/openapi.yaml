@@ -1,0 +1,394 @@
+openapi: 3.1.0
+info:
+  title: Vortex CFD Aero API
+  version: 3.0.0
+  description: >
+    3D Aerodynamic Wind-Tunnel, Venturi Ground-Effect CFD & F1 Aero-Balance Solver.
+    Computes dynamic pressure, underfloor Venturi suction with porpoising stall onset (< 18 mm),
+    induced + parasitic drag polars, DRS flap deltas (-22% CD / -14% CL), Reynolds number,
+    front/rear aero balance, quasi-steady circuit sector lap-time deltas, and FIA compliance reports.
+  contact:
+    name: Vortex CFD Aero Engineering
+    url: https://github.com/tvt987/vortex-cfd-aero
+servers:
+  - url: http://localhost:8000
+    description: Local FastAPI Wind-Tunnel Engine
+paths:
+  /health:
+    get:
+      summary: Service liveness and physics engine probe
+      operationId: healthCheck
+      tags: [system]
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version, physics_engine, timestamp]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: vortex-cfd-aero
+                  version:
+                    type: string
+                    example: 3.0.0
+                  physics_engine:
+                    type: string
+                    example: Venturi-GroundEffect-CFD-v3
+                  timestamp:
+                    type: string
+                    format: date-time
+  /api/v1/aero/evaluate:
+    post:
+      summary: Evaluate aerodynamic state, Venturi suction, porpoising stall, and Cp distribution
+      operationId: evaluateAero
+      tags: [aerodynamics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AeroSetupRequest"
+      responses:
+        "200":
+          description: Aerodynamic evaluation telemetry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AeroEvaluateResponse"
+        "422":
+          description: Input parameter validation failure
+  /api/v1/aero/drag-polar:
+    post:
+      summary: Compute CL vs CD Drag Polar (DRS closed/open) and 15mm-60mm ride-height sweep
+      operationId: computeDragPolar
+      tags: [aerodynamics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AeroSetupRequest"
+      responses:
+        "200":
+          description: Drag polar curve and ground-effect ride-height sweep
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DragPolarResponse"
+        "422":
+          description: Input parameter validation failure
+  /api/v1/aero/lap-sim:
+    post:
+      summary: Solve track sector lap-time deltas across Monza, Monaco, and Silverstone
+      operationId: runLapSim
+      tags: [simulation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LapSimRequest"
+      responses:
+        "200":
+          description: Sector lap-time deltas and 3-circuit comparative summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LapSimResponse"
+        "422":
+          description: Input parameter validation failure
+  /api/v1/aero/export-setup:
+    post:
+      summary: Generate FIA technical compliance audit, SHA-256 fingerprint, and CSV/JSON export
+      operationId: exportFiaSetup
+      tags: [homologation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExportSetupRequest"
+      responses:
+        "200":
+          description: FIA homologation compliance report and telemetry payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExportSetupResponse"
+        "422":
+          description: Input parameter validation failure
+components:
+  schemas:
+    CircuitId:
+      type: string
+      enum: [monza, monaco, silverstone]
+    StallRegime:
+      type: string
+      enum:
+        - VENTURI_STALL_PORPOISING
+        - PEAK_SUCTION_MARGIN
+        - OPTIMAL_GROUND_EFFECT
+        - HIGH_RIDE_LOW_SUCTION
+    BalanceState:
+      type: string
+      enum: [UNDERSTEER_BIASED, BALANCED_NEUTRAL, OVERSTEER_BIASED]
+    ComplianceStatus:
+      type: string
+      enum: [PASS, WARN, FAIL]
+    AeroSetupRequest:
+      type: object
+      properties:
+        speed_kmh:
+          type: number
+          minimum: 60.0
+          maximum: 380.0
+          default: 280.0
+        ride_height_mm:
+          type: number
+          minimum: 15.0
+          maximum: 60.0
+          default: 24.0
+        front_wing_deg:
+          type: number
+          minimum: 0.0
+          maximum: 18.0
+          default: 8.5
+        rear_wing_deg:
+          type: number
+          minimum: 0.0
+          maximum: 24.0
+          default: 12.0
+        rake_deg:
+          type: number
+          minimum: 0.0
+          maximum: 2.5
+          default: 0.8
+        drs_open:
+          type: boolean
+          default: false
+        air_density:
+          type: number
+          minimum: 1.0
+          maximum: 1.4
+          default: 1.225
+        yaw_deg:
+          type: number
+          minimum: 0.0
+          maximum: 10.0
+          default: 0.0
+        frontal_area_m2:
+          type: number
+          minimum: 1.2
+          maximum: 1.8
+          default: 1.48
+    CpStation:
+      type: object
+      required: [x_norm, zone, cp_upper, cp_lower, delta_cp]
+      properties:
+        x_norm:
+          type: number
+        zone:
+          type: string
+        cp_upper:
+          type: number
+        cp_lower:
+          type: number
+        delta_cp:
+          type: number
+    AeroEvaluateResponse:
+      type: object
+      required:
+        - speed_kmh
+        - velocity_ms
+        - dynamic_pressure_pa
+        - reynolds_number
+        - cl_total
+        - cd_total
+        - l_over_d
+        - downforce_n
+        - drag_n
+        - front_balance_pct
+        - rear_balance_pct
+        - porpoising_stall_active
+        - cp_profile
+      properties:
+        speed_kmh: { type: number }
+        velocity_ms: { type: number }
+        air_density: { type: number }
+        frontal_area_m2: { type: number }
+        dynamic_pressure_pa: { type: number }
+        reynolds_number: { type: number }
+        reynolds_millions: { type: number }
+        cl_front: { type: number }
+        cl_floor: { type: number }
+        cl_rear: { type: number }
+        cl_closed: { type: number }
+        cl_total: { type: number }
+        cd0_parasitic: { type: number }
+        cd_induced: { type: number }
+        cd_closed: { type: number }
+        cd_total: { type: number }
+        l_over_d: { type: number }
+        downforce_n: { type: number }
+        downforce_kgf: { type: number }
+        drag_n: { type: number }
+        aero_power_kw: { type: number }
+        front_balance_pct: { type: number }
+        rear_balance_pct: { type: number }
+        balance_state: { $ref: "#/components/schemas/BalanceState" }
+        drs_open: { type: boolean }
+        drs_drag_reduction_pct: { type: number }
+        drs_downforce_reduction_pct: { type: number }
+        ride_height_mm: { type: number }
+        stall_threshold_mm: { type: number }
+        porpoising_stall_active: { type: boolean }
+        porpoising_index: { type: number }
+        porpoising_freq_hz: { type: number }
+        underfloor_suction_cp_min: { type: number }
+        stall_regime: { $ref: "#/components/schemas/StallRegime" }
+        oswald_efficiency: { type: number }
+        aspect_ratio: { type: number }
+        cp_profile:
+          type: array
+          items: { $ref: "#/components/schemas/CpStation" }
+    PolarPoint:
+      type: object
+      properties:
+        rear_wing_deg: { type: number }
+        cl_closed: { type: number }
+        cd_closed: { type: number }
+        l_over_d_closed: { type: number }
+        cl_drs: { type: number }
+        cd_drs: { type: number }
+        l_over_d_drs: { type: number }
+        cd0_parasitic: { type: number }
+        cd_induced: { type: number }
+        front_balance_pct: { type: number }
+        vmax_est_kmh: { type: number }
+    RideHeightSweepPoint:
+      type: object
+      properties:
+        ride_height_mm: { type: number }
+        cl_total: { type: number }
+        cl_floor: { type: number }
+        cd_total: { type: number }
+        l_over_d: { type: number }
+        downforce_n: { type: number }
+        porpoising_index: { type: number }
+        porpoising_stall_active: { type: boolean }
+        underfloor_suction_cp_min: { type: number }
+        stall_regime: { $ref: "#/components/schemas/StallRegime" }
+    DragPolarResponse:
+      type: object
+      properties:
+        stall_threshold_mm: { type: number }
+        optimal_ld_point: { $ref: "#/components/schemas/PolarPoint" }
+        current_state: { $ref: "#/components/schemas/AeroEvaluateResponse" }
+        polar_curve:
+          type: array
+          items: { $ref: "#/components/schemas/PolarPoint" }
+        ride_height_sweep:
+          type: array
+          items: { $ref: "#/components/schemas/RideHeightSweepPoint" }
+    LapSimRequest:
+      allOf:
+        - $ref: "#/components/schemas/AeroSetupRequest"
+        - type: object
+          properties:
+            circuit_id:
+              $ref: "#/components/schemas/CircuitId"
+              default: silverstone
+    SectorDelta:
+      type: object
+      properties:
+        sector_number: { type: integer }
+        sector_name: { type: string }
+        character: { type: string }
+        baseline_time_s: { type: number }
+        predicted_time_s: { type: number }
+        delta_s: { type: number }
+        avg_speed_kmh: { type: number }
+        peak_lateral_g: { type: number }
+    CircuitSummary:
+      type: object
+      properties:
+        circuit_id: { $ref: "#/components/schemas/CircuitId" }
+        circuit_name: { type: string }
+        profile_tag: { type: string }
+        length_km: { type: number }
+        baseline_lap_s: { type: number }
+        predicted_lap_s: { type: number }
+        total_delta_s: { type: number }
+        vmax_kmh: { type: number }
+        drs_lap_gain_s: { type: number }
+        peak_lateral_g: { type: number }
+        porpoising_penalty_s: { type: number }
+        balance_penalty_s: { type: number }
+        recommended_front_wing_deg: { type: number }
+        recommended_rear_wing_deg: { type: number }
+        recommended_ride_height_mm: { type: number }
+        recommended_rake_deg: { type: number }
+        sectors:
+          type: array
+          items: { $ref: "#/components/schemas/SectorDelta" }
+    LapSimResponse:
+      type: object
+      properties:
+        selected_circuit: { $ref: "#/components/schemas/CircuitSummary" }
+        all_circuits:
+          type: array
+          items: { $ref: "#/components/schemas/CircuitSummary" }
+        aero_snapshot: { $ref: "#/components/schemas/AeroEvaluateResponse" }
+    ExportSetupRequest:
+      allOf:
+        - $ref: "#/components/schemas/AeroSetupRequest"
+        - type: object
+          properties:
+            circuit_id:
+              $ref: "#/components/schemas/CircuitId"
+              default: silverstone
+            team_name:
+              type: string
+              minLength: 1
+              maxLength: 80
+              default: Vortex Works Aero Division
+            session_label:
+              type: string
+              minLength: 1
+              maxLength: 60
+              default: FP2-AERO-BASELINE
+            notes:
+              type: string
+              maxLength: 400
+              default: ""
+    FiaCheckItem:
+      type: object
+      properties:
+        code: { type: string }
+        parameter: { type: string }
+        measured: { type: string }
+        limit: { type: string }
+        status: { $ref: "#/components/schemas/ComplianceStatus" }
+        detail: { type: string }
+    ExportSetupResponse:
+      type: object
+      properties:
+        certificate_id: { type: string }
+        setup_fingerprint_sha256: { type: string }
+        fia_overall_status: { $ref: "#/components/schemas/ComplianceStatus" }
+        team_name: { type: string }
+        session_label: { type: string }
+        circuit_id: { $ref: "#/components/schemas/CircuitId" }
+        notes: { type: string }
+        compliance_checks:
+          type: array
+          items: { $ref: "#/components/schemas/FiaCheckItem" }
+        aero_snapshot: { $ref: "#/components/schemas/AeroEvaluateResponse" }
+        circuit_prediction: { $ref: "#/components/schemas/CircuitSummary" }
+        csv_telemetry: { type: string }
