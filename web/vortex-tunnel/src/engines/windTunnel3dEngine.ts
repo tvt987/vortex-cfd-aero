@@ -1088,6 +1088,7 @@ export class WindTunnel3DEngine {
   };
 
   private readonly onWheel = (ev: WheelEvent): void => {
+    if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
     ev.preventDefault();
     this.orbitTarget.radius = Math.max(3.2, Math.min(9.5, this.orbitTarget.radius + ev.deltaY * 0.0038));
     if (this.state.paused) {

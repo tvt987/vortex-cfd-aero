@@ -41,7 +41,7 @@ body,
   color: var(--ink-hi);
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 .cad-app-shell {
