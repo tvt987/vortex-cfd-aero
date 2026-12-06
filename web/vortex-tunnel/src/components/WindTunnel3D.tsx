@@ -6,7 +6,7 @@ import type {
   ComponentBreakdownResult,
   PitotProbeResult,
 } from "../physics/aeroPhysics";
-import type { TranslationDict } from "../i18n/translations";
+import type { Lang, TranslationDict } from "../i18n/translations";
 import type { ProjectedCalloutPin, TvtStageMetrics } from "../graphics";
 import {
   WindTunnel3DEngine,
@@ -14,6 +14,11 @@ import {
   type SectionSliceMode,
   type TunnelLightingMode,
 } from "../engines/windTunnel3dEngine";
+import {
+  TUNNEL_ACTIVITY_PHASES,
+  getPhaseDescriptor,
+  type TunnelActivityPhaseId,
+} from "../engines/tunnelActivityDirector";
 
 export interface WindTunnel3DProps {
   setup: AeroSetup;
@@ -45,6 +50,12 @@ export interface WindTunnel3DProps {
   resetSignal: number;
   onResetCamera: () => void;
   abGhostDrsDelta: number;
+  activityPhase: TunnelActivityPhaseId;
+  activityAutoCycle: boolean;
+  onSelectActivityPhase: (phase: TunnelActivityPhaseId) => void;
+  onSyncActivityPhase: (phase: TunnelActivityPhaseId) => void;
+  onToggleActivityAutoCycle: () => void;
+  lang: Lang;
   t: TranslationDict;
 }
 
@@ -78,6 +89,12 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
   resetSignal,
   onResetCamera,
   abGhostDrsDelta,
+  activityPhase,
+  activityAutoCycle,
+  onSelectActivityPhase,
+  onSyncActivityPhase,
+  onToggleActivityAutoCycle,
+  lang,
   t,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -90,8 +107,14 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
     onSelectComponent,
     onHoverComponent,
     onMovePitot,
+    onSyncActivityPhase,
   });
-  callbacksRef.current = { onSelectComponent, onHoverComponent, onMovePitot };
+  callbacksRef.current = {
+    onSelectComponent,
+    onHoverComponent,
+    onMovePitot,
+    onSyncActivityPhase,
+  };
 
   // Mount persistent 3D WebGL Wind Tunnel ONCE — never unmounts across workbench interactions
   useEffect(() => {
@@ -117,6 +140,8 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
           hoveredComponent,
           paused,
           abGhostDrsDelta,
+          activityPhase,
+          activityAutoCycle,
         },
         {
           onSelectComponent: (cid) => callbacksRef.current.onSelectComponent(cid),
@@ -124,6 +149,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
           onMovePitot: (pos) => callbacksRef.current.onMovePitot(pos),
           onCalloutsUpdate: (pins) => setCalloutPins(pins),
           onMetricsUpdate: (m) => setStageMetrics(m),
+          onActivityPhaseChange: (phase) => callbacksRef.current.onSyncActivityPhase(phase),
         },
       );
       engineRef.current = engine;
@@ -156,6 +182,8 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
       hoveredComponent,
       paused,
       abGhostDrsDelta,
+      activityPhase,
+      activityAutoCycle,
     });
   }, [
     setup,
@@ -172,6 +200,8 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
     hoveredComponent,
     paused,
     abGhostDrsDelta,
+    activityPhase,
+    activityAutoCycle,
   ]);
 
   useEffect(() => {
@@ -373,26 +403,73 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
         );
       })}
 
-      {/* FLOATING BOTTOM TELEMETRY LEGEND & STAGE METRICS STRIP */}
-      <div className="vp-hud-bottom">
-        <div className="vp-cp-legend">
-          <span className="vp-legend-txt">Cp -2.9 SUCTION</span>
-          <span className="vp-cp-bar" />
-          <span className="vp-legend-txt">+1.0 STAG</span>
+      {/* STACKED NON-OVERLAPPING BOTTOM HUD: TEST SEQUENCE DIRECTOR BAR + TELEMETRY LEGEND */}
+      <div className="vp-hud-bottom-stack">
+        <div
+          className="vp-seq-bar"
+          role="toolbar"
+          aria-label={t.seqBarTitle}
+          data-testid="tunnel-sequence-bar"
+        >
+          <span className="vp-seq-tag">
+            <span
+              className="vp-seq-dot"
+              style={{ backgroundColor: getPhaseDescriptor(activityPhase).targets.accentHex }}
+              aria-hidden="true"
+            />
+            {t.seqBarTitle}
+          </span>
+          <div className="vp-seq-steps">
+            {TUNNEL_ACTIVITY_PHASES.map((phaseDesc) => {
+              const active = activityPhase === phaseDesc.id;
+              const label = lang === "vi" ? phaseDesc.labelVi : phaseDesc.labelEn;
+              return (
+                <button
+                  key={phaseDesc.id}
+                  type="button"
+                  className={`vp-seq-btn ${active ? `vp-seq-active vp-seq-${phaseDesc.id}` : ""}`}
+                  aria-pressed={active}
+                  onClick={() => onSelectActivityPhase(phaseDesc.id)}
+                  data-testid={`seq-phase-${phaseDesc.id}`}
+                >
+                  <span className="vp-seq-num">{`0${phaseDesc.stepNumber}`}</span>
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className={`vp-seq-auto-btn ${activityAutoCycle ? "vp-seq-auto-on" : ""}`}
+            aria-pressed={activityAutoCycle}
+            onClick={onToggleActivityAutoCycle}
+            data-testid="seq-auto-toggle"
+          >
+            <span className="vp-seq-auto-dot" aria-hidden="true" />
+            {t.seqAutoCycle}
+          </button>
         </div>
-        <div className="vp-status-strip">
-          <span className={`vp-badge ${setup.drs_open ? "vp-badge-cyan" : "vp-badge-slate"}`}>
-            {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
-          </span>
-          <span className={`vp-badge ${aero.porpoising_stall_active ? "vp-badge-crimson" : "vp-badge-emerald"}`}>
-            {`h=${setup.ride_height_mm.toFixed(1)}mm | Cp_min ${aero.underfloor_suction_cp_min.toFixed(2)}`}
-          </span>
-          {stageMetrics && (
-            <span className="vp-badge vp-badge-slate">
-              {`${Math.round(stageMetrics.totalTriangles / 1000)}k tris | ${Math.round(stageMetrics.fpsRolling)} FPS`}
+
+        <div className="vp-hud-bottom">
+          <div className="vp-cp-legend">
+            <span className="vp-legend-txt">Cp -2.9 SUCTION</span>
+            <span className="vp-cp-bar" />
+            <span className="vp-legend-txt">+1.0 STAG</span>
+          </div>
+          <div className="vp-status-strip">
+            <span className={`vp-badge ${setup.drs_open ? "vp-badge-cyan" : "vp-badge-slate"}`}>
+              {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
             </span>
-          )}
-          <span className="vp-orbit-hint">{t.orbitHint}</span>
+            <span className={`vp-badge ${aero.porpoising_stall_active ? "vp-badge-crimson" : "vp-badge-emerald"}`}>
+              {`h=${setup.ride_height_mm.toFixed(1)}mm | Cp_min ${aero.underfloor_suction_cp_min.toFixed(2)}`}
+            </span>
+            {stageMetrics && (
+              <span className="vp-badge vp-badge-slate">
+                {`${Math.round(stageMetrics.totalTriangles / 1000)}k tris | ${Math.round(stageMetrics.fpsRolling)} FPS`}
+              </span>
+            )}
+            <span className="vp-orbit-hint">{t.orbitHint}</span>
+          </div>
         </div>
       </div>
     </div>

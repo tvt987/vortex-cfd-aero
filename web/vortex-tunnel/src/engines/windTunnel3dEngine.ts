@@ -25,6 +25,18 @@ import {
   mergeGeometriesSimple,
   type FormulaCarAssembly,
 } from "./formulaCarBuilder";
+import {
+  buildLivingTunnelActors,
+  type LivingTunnelActorsHandle,
+} from "../graphics/livingTunnelActors";
+import {
+  advanceTunnelDirector,
+  createInitialTunnelDirectorState,
+  evaluateTunnelChoreography,
+  selectTunnelPhase,
+  type TunnelActivityPhaseId,
+  type TunnelDirectorState,
+} from "./tunnelActivityDirector";
 
 export type CameraMode = "iso" | "diffuser" | "side" | "top" | "vortex";
 export type TunnelLightingMode = "studio" | "schlieren";
@@ -45,6 +57,8 @@ export interface WindTunnelSceneState {
   hoveredComponent: AeroComponentId | null;
   paused: boolean;
   abGhostDrsDelta: number; // -1..+1 visual A/B diff indicator
+  activityPhase: TunnelActivityPhaseId;
+  activityAutoCycle: boolean;
 }
 
 export interface CameraPreset {
@@ -55,11 +69,11 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: Record<CameraMode, CameraPreset> = {
-  iso: { theta: 0.68, phi: 1.22, radius: 6.18, target: [-0.08, 0.44, 0.0] },
-  diffuser: { theta: 2.54, phi: 1.36, radius: 4.65, target: [-1.05, 0.38, 0.0] },
-  side: { theta: Math.PI / 2, phi: 1.44, radius: 5.85, target: [0.02, 0.48, 0.0] },
-  top: { theta: 0.05, phi: 0.24, radius: 6.55, target: [-0.05, 0.32, 0.0] },
-  vortex: { theta: 2.86, phi: 1.24, radius: 5.15, target: [-1.75, 0.62, 0.0] },
+  iso: { theta: 0.76, phi: 1.21, radius: 7.35, target: [-0.20, 0.56, -0.14] },
+  diffuser: { theta: 2.54, phi: 1.36, radius: 4.85, target: [-1.15, 0.42, 0.0] },
+  side: { theta: Math.PI / 2, phi: 1.44, radius: 6.10, target: [0.02, 0.52, 0.0] },
+  top: { theta: 0.05, phi: 0.24, radius: 6.85, target: [-0.15, 0.36, -0.25] },
+  vortex: { theta: 2.86, phi: 1.24, radius: 5.35, target: [-1.75, 0.66, 0.0] },
 };
 
 interface RibbonPathSpec {
@@ -300,6 +314,7 @@ export interface WindTunnelEngineCallbacks {
   onMovePitot: (pos: readonly [number, number, number]) => void;
   onCalloutsUpdate?: (pins: ProjectedCalloutPin[]) => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
+  onActivityPhaseChange?: (phase: TunnelActivityPhaseId) => void;
 }
 
 export class WindTunnel3DEngine {
@@ -307,6 +322,7 @@ export class WindTunnel3DEngine {
   public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera;
   public readonly car: FormulaCarAssembly;
+  public readonly livingActors: LivingTunnelActorsHandle;
   public readonly ribbonCount: number;
 
   private readonly obsidianPmrem: ObsidianLabPMREM;
@@ -334,6 +350,7 @@ export class WindTunnel3DEngine {
   private readonly callbacks: WindTunnelEngineCallbacks;
 
   private state: WindTunnelSceneState;
+  private directorState: TunnelDirectorState;
   private orbitTarget: CameraPreset = { ...CAMERA_PRESETS.iso, target: [...CAMERA_PRESETS.iso.target] };
   private orbitCurrent: CameraPreset = { ...CAMERA_PRESETS.iso, target: [...CAMERA_PRESETS.iso.target] };
   private drsAngleCur = 0;
@@ -362,6 +379,10 @@ export class WindTunnel3DEngine {
   ) {
     this.state = initialState;
     this.callbacks = callbacks;
+    this.directorState = createInitialTunnelDirectorState(
+      initialState.activityPhase,
+      initialState.activityAutoCycle,
+    );
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#090e18");
@@ -650,6 +671,19 @@ export class WindTunnel3DEngine {
     this.scene.add(this.car.carRoot);
 
     // ========================================================================
+    // WAVE 18 LIVING WORLD ACTORS (OBSERVATION GALLERY, CHIEF AERO ENGINEER,
+    // TITANIUM SMOKE-RAKE, HYDRAULIC AoA STING, PIV LASER & MACH/VORTEX HALOS)
+    // ========================================================================
+    this.livingActors = buildLivingTunnelActors(
+      {
+        brushedTitanium,
+        forgedCarbon,
+      },
+      reg,
+    );
+    this.scene.add(this.livingActors.root);
+
+    // ========================================================================
     // 44 VOLUMETRIC 3D CFD STREAMLINE RIBBONS & WINGTIP VORTEX HELICES
     // ========================================================================
     const ribbons = buildMergedCfdStreamlineRibbons();
@@ -743,14 +777,30 @@ export class WindTunnel3DEngine {
   public setState(next: WindTunnelSceneState): void {
     const camChanged = next.cameraMode !== this.state.cameraMode;
     const lightingChanged = next.lightingMode !== this.state.lightingMode;
+    const phaseChanged = next.activityPhase !== this.directorState.phase;
+    const autoChanged = next.activityAutoCycle !== this.directorState.autoCycle;
     const geometryMutated =
       next.setup.drs_open !== this.state.setup.drs_open ||
       next.setup.ride_height_mm !== this.state.setup.ride_height_mm ||
       next.setup.yaw_deg !== this.state.setup.yaw_deg ||
       next.sectionMode !== this.state.sectionMode ||
-      next.showCpHeatmap !== this.state.showCpHeatmap;
+      next.showCpHeatmap !== this.state.showCpHeatmap ||
+      phaseChanged;
 
     this.state = next;
+
+    if (phaseChanged) {
+      this.directorState = selectTunnelPhase(
+        this.directorState,
+        next.activityPhase,
+        !next.activityAutoCycle,
+      );
+    } else if (autoChanged) {
+      this.directorState = {
+        ...this.directorState,
+        autoCycle: next.activityAutoCycle,
+      };
+    }
 
     if (camChanged) {
       this.jumpCameraPreset(next.cameraMode);
@@ -864,14 +914,34 @@ export class WindTunnel3DEngine {
     );
     this.camera.lookAt(target[0], target[1], target[2]);
 
-    // 2. Car ride height, floor rake, yaw, and physical Venturi porpoising bounce
+    // 1b. Advance Wave 18 Living World Activity Director & evaluate smooth choreography
+    const prevDirectorPhase = this.directorState.phase;
+    this.directorState = advanceTunnelDirector(this.directorState, animDt);
+    if (this.directorState.phase !== prevDirectorPhase) {
+      this.callbacks.onActivityPhaseChange?.(this.directorState.phase);
+      this.scheduleShadowInvalidation();
+    }
+    const choreo = evaluateTunnelChoreography(this.directorState);
+
+    // 2. Car ride height, floor rake, yaw, hydraulic AoA sting lift/pitch, and Venturi porpoising bounce
     const rideLift = ((setup.ride_height_mm - 15.0) / 45.0) * 0.14;
     const porpoiseBounce = stalled
       ? Math.sin(elapsedSec * aero.porpoising_freq_hz * Math.PI * 2) * 0.028
       : Math.sin(elapsedSec * 3.2) * 0.0018;
     this.car.chassisGroup.position.y = rideLift + porpoiseBounce;
     this.car.chassisGroup.rotation.z = -((setup.rake_deg * Math.PI) / 180) * 1.35;
+    this.car.carRoot.position.y = choreo.stingLiftM;
+    this.car.carRoot.rotation.z = choreo.stingPitchRad;
     this.car.carRoot.rotation.y = (setup.yaw_deg * Math.PI) / 180;
+
+    // 2b. Update Living World Actors (Chief Aero Engineer, Smoke-Rake, Hydraulic Sting, PIV Laser, Mach/Vortex Halos)
+    this.livingActors.update(
+      choreo,
+      animDt,
+      elapsedSec,
+      speedNorm,
+      this.state.lightingMode === "schlieren",
+    );
 
     // 3. Articulated Front Wing Cascade & Active DRS Rear Wing Flap
     const targetFw = -((setup.front_wing_deg - 8.5) * Math.PI) / 180 * 0.9;

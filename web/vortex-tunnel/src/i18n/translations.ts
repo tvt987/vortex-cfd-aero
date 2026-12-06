@@ -171,6 +171,12 @@ export interface TranslationDict {
   applyOptimizerBtn: string;
   apiLiveBadge: string;
   apiTwinBadge: string;
+  seqBarTitle: string;
+  seqAutoCycle: string;
+  seqPhaseLaminar: string;
+  seqPhaseAoa: string;
+  seqPhasePiv: string;
+  seqPhaseMach: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -343,6 +349,12 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     applyOptimizerBtn: "APPLY OPTIMAL TO 3D TUNNEL",
     apiLiveBadge: "LIVE API",
     apiTwinBadge: "DETERMINISTIC TWIN",
+    seqBarTitle: "TEST SEQUENCE",
+    seqAutoCycle: "AUTO",
+    seqPhaseLaminar: "Laminar Smoke",
+    seqPhaseAoa: "High-AoA Sweep",
+    seqPhasePiv: "PIV Laser Scan",
+    seqPhaseMach: "Mach Validation",
   },
   vi: {
     brandTitle: "VORTEX CFD AERO",
@@ -513,5 +525,11 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     applyOptimizerBtn: "AP DUNG TOI UU VAO HAM GIO 3D",
     apiLiveBadge: "LIVE API",
     apiTwinBadge: "DETERMINISTIC TWIN",
+    seqBarTitle: "CHUỖI THỬ NGHIỆM",
+    seqAutoCycle: "TỰ ĐỘNG",
+    seqPhaseLaminar: "Phun Khói Tầng",
+    seqPhaseAoa: "Nâng Góc Tấn AoA",
+    seqPhasePiv: "Quét Laser PIV",
+    seqPhaseMach: "Chốt Hồ Sơ Khí Động",
   },
 };

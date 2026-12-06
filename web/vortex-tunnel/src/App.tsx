@@ -18,12 +18,14 @@ import { TRANSLATIONS, type Lang } from "./i18n/translations";
 import { AlertTriangleIcon, GlobeIcon, WindStreamIcon } from "./components/Icons";
 import { resolveStudioShortcut } from "./utils/studioMotion";
 import type { CameraMode, SectionSliceMode, TunnelLightingMode } from "./engines/windTunnel3dEngine";
+import type { TunnelActivityPhaseId } from "./engines/tunnelActivityDirector";
 import type { DrawerPanelId } from "./components/SolverDrawer";
 
 const WindTunnel3D = lazy(() => import("./components/WindTunnel3D"));
 const AeroTreeRail = lazy(() => import("./components/AeroTreeRail"));
 const TransientDock = lazy(() => import("./components/TransientDock"));
 const SolverDrawer = lazy(() => import("./components/SolverDrawer"));
+const ProjectDocsDrawer = lazy(() => import("./components/ProjectDocsDrawer"));
 
 const DRAWER_PANELS: DrawerPanelId[] = ["inspect", "compare", "optimize", "polar", "export"];
 
@@ -45,6 +47,8 @@ const App: React.FC = () => {
   const [pitotPos, setPitotPos] = useState<readonly [number, number, number]>([-0.1, 0.08, 0.32]);
   const [selectedComponent, setSelectedComponent] = useState<AeroComponentId | null>(null);
   const [hoveredComponent, setHoveredComponent] = useState<AeroComponentId | null>(null);
+  const [activityPhase, setActivityPhase] = useState<TunnelActivityPhaseId>("laminar_smoke");
+  const [activityAutoCycle, setActivityAutoCycle] = useState<boolean>(true);
 
   // Workbench panels & transient scrubber state
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
@@ -235,6 +239,9 @@ const App: React.FC = () => {
           >
             {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
           </button>
+          <Suspense fallback={null}>
+            <ProjectDocsDrawer lang={lang} />
+          </Suspense>
           <button
             type="button"
             className={`topbar-icon-btn ${showShortcuts ? "topbar-icon-active" : ""}`}
@@ -352,6 +359,15 @@ const App: React.FC = () => {
                 setCameraResetSeq((n) => n + 1);
               }}
               abGhostDrsDelta={abGhostDrsDelta}
+              activityPhase={activityPhase}
+              activityAutoCycle={activityAutoCycle}
+              onSelectActivityPhase={(phase) => {
+                setActivityAutoCycle(false);
+                setActivityPhase(phase);
+              }}
+              onSyncActivityPhase={setActivityPhase}
+              onToggleActivityAutoCycle={() => setActivityAutoCycle((v) => !v)}
+              lang={lang}
               t={t}
             />
           </Suspense>
