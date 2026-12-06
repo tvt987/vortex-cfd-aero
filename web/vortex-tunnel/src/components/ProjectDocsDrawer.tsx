@@ -320,10 +320,22 @@ const DocsCloseIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
 
 export interface ProjectDocsDrawerProps {
   readonly lang?: Lang;
+  readonly open?: boolean;
+  readonly onClose?: () => void;
 }
 
-const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) => {
-  const [isOpen, setIsOpen] = useState(false);
+const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en", open, onClose }) => {
+  const isControlled = open !== undefined;
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isOpen = isControlled ? open : internalOpen;
+  const closeDrawer = useCallback(() => {
+    if (isControlled) {
+      onClose?.();
+    } else {
+      setInternalOpen(false);
+    }
+  }, [isControlled, onClose]);
+
   const [activeTab, setActiveTab] = useState<number>(0);
   const [copied, setCopied] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -355,12 +367,12 @@ const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) =>
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
-        setIsOpen(false);
+        closeDrawer();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, closeDrawer]);
 
   // Reset scroll to top on tab switch
   useEffect(() => {
@@ -395,7 +407,7 @@ const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) =>
       role="presentation"
       onClick={(ev) => {
         if (ev.target === ev.currentTarget) {
-          setIsOpen(false);
+          closeDrawer();
         }
       }}
     >
@@ -443,7 +455,7 @@ const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) =>
             <button
               type="button"
               className="pdoc-close-btn"
-              onClick={() => setIsOpen(false)}
+              onClick={closeDrawer}
               aria-label={lang === "vi" ? "Đóng tài liệu" : "Close engineering docs"}
               data-testid="project-docs-close"
             >
@@ -610,12 +622,19 @@ const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) =>
     </div>
   ) : null;
 
+  const portalModal =
+    drawerModal && typeof document !== "undefined" ? createPortal(drawerModal, document.body) : drawerModal;
+
+  if (isControlled) {
+    return <>{portalModal}</>;
+  }
+
   return (
     <>
       <button
         type="button"
         className={`topbar-docs-btn ${isOpen ? "topbar-docs-open" : ""}`}
-        onClick={() => setIsOpen(true)}
+        onClick={() => setInternalOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         data-testid="project-docs-launcher"
@@ -623,7 +642,7 @@ const ProjectDocsDrawer: React.FC<ProjectDocsDrawerProps> = ({ lang = "en" }) =>
         <DocsBookIcon size={13} />
         <span>{lang === "vi" ? "Tài Liệu Dự Án" : "Docs & Tech"}</span>
       </button>
-      {drawerModal && typeof document !== "undefined" ? createPortal(drawerModal, document.body) : drawerModal}
+      {portalModal}
     </>
   );
 };

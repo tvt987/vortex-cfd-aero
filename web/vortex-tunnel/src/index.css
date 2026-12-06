@@ -1,6 +1,6 @@
 /* Vortex CFD Aero v4.0 — Archetype A2 Motorsport CAE Wind-Tunnel Studio CSS
- * Precision Obsidian Carbon + Electric Aero Cyan + High-Contrast (>= 8:1) Frosted Glass HUD
- * Zero Horizontal Overflow at 1440x900 Desktop & 390x844 Mobile.
+ * Precision Obsidian Carbon + Electric Aero Cyan + High-Contrast (>= 8:1) Matte HUD
+ * Pure Matte RGBA Surfaces | Zero Horizontal Overflow at 1440x900 Desktop & 390x844 Mobile.
  */
 
 :root {
@@ -740,6 +740,18 @@ body,
   background: rgba(217, 119, 6, 0.85);
   border-color: #fbbf24;
   color: #ffffff;
+}
+
+.vp-pill-emerald {
+  background: rgba(5, 150, 105, 0.88);
+  border-color: #34d399;
+  color: #ffffff;
+}
+
+.vp-pill-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .vp-floating-subbar {
@@ -1810,8 +1822,7 @@ body,
   position: fixed;
   inset: 0;
   z-index: 95;
-  background: rgba(4, 8, 16, 0.82);
-  backdrop-filter: blur(8px);
+  background: rgba(4, 8, 16, 0.90);
   display: flex;
   align-items: center;
   justify-content: center;

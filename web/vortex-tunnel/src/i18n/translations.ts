@@ -177,6 +177,16 @@ export interface TranslationDict {
   seqPhaseAoa: string;
   seqPhasePiv: string;
   seqPhaseMach: string;
+  soundOffPill: string;
+  soundOnPill: string;
+  soundAriaLabel: string;
+  tourOffPill: string;
+  tourOnPill: string;
+  tourAriaLabel: string;
+  tourStopWindTunnel: string;
+  tourStopAerodynamicist: string;
+  tourStopSmokeRake: string;
+  tourStopRearDiffuser: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -355,6 +365,16 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     seqPhaseAoa: "High-AoA Sweep",
     seqPhasePiv: "PIV Laser Scan",
     seqPhaseMach: "Mach Validation",
+    soundOffPill: "SOUND: OFF",
+    soundOnPill: "SOUND: ON",
+    soundAriaLabel: "Toggle procedural wind-tunnel audio foley",
+    tourOffPill: "TOUR",
+    tourOnPill: "TOUR: ON",
+    tourAriaLabel: "Toggle cinematic guided wind-tunnel camera tour",
+    tourStopWindTunnel: "Wind Tunnel",
+    tourStopAerodynamicist: "CFD Aerodynamicist",
+    tourStopSmokeRake: "Smoke Rake",
+    tourStopRearDiffuser: "Rear Diffuser",
   },
   vi: {
     brandTitle: "VORTEX CFD AERO",
@@ -531,5 +551,15 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     seqPhaseAoa: "Nâng Góc Tấn AoA",
     seqPhasePiv: "Quét Laser PIV",
     seqPhaseMach: "Chốt Hồ Sơ Khí Động",
+    soundOffPill: "ÂM: TẮT",
+    soundOnPill: "ÂM: BẬT",
+    soundAriaLabel: "Bật hoặc tắt âm thanh mô phỏng hầm gió",
+    tourOffPill: "TOUR",
+    tourOnPill: "TOUR: BẬT",
+    tourAriaLabel: "Bật hoặc tắt chế độ tham quan camera điện ảnh",
+    tourStopWindTunnel: "Hầm Gió 3D",
+    tourStopAerodynamicist: "Kỹ Sư Khí Động",
+    tourStopSmokeRake: "Giàn Phun Khói",
+    tourStopRearDiffuser: "Khuếch Tán Sau",
   },
 };

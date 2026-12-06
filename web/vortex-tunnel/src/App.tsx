@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   BASELINE_SETUP,
   computeComponentBreakdown,
@@ -15,10 +15,12 @@ import {
 } from "./physics/aeroPhysics";
 import { probeApiMode, type ApiConnectionMode } from "./physics/apiClient";
 import { TRANSLATIONS, type Lang } from "./i18n/translations";
-import { AlertTriangleIcon, GlobeIcon, WindStreamIcon } from "./components/Icons";
+import { AlertTriangleIcon, DocsLauncherIcon, GlobeIcon, WindStreamIcon } from "./components/Icons";
 import { resolveStudioShortcut } from "./utils/studioMotion";
 import type { CameraMode, SectionSliceMode, TunnelLightingMode } from "./engines/windTunnel3dEngine";
 import type { TunnelActivityPhaseId } from "./engines/tunnelActivityDirector";
+import type { GuidedTourStopId } from "./engines/tunnelCameraTour";
+import type { CfdAudioFoleyHandle } from "./engines/cfdAudioFoley";
 import type { DrawerPanelId } from "./components/SolverDrawer";
 
 const WindTunnel3D = lazy(() => import("./components/WindTunnel3D"));
@@ -49,6 +51,11 @@ const App: React.FC = () => {
   const [hoveredComponent, setHoveredComponent] = useState<AeroComponentId | null>(null);
   const [activityPhase, setActivityPhase] = useState<TunnelActivityPhaseId>("laminar_smoke");
   const [activityAutoCycle, setActivityAutoCycle] = useState<boolean>(true);
+  const [tourActive, setTourActive] = useState<boolean>(false);
+  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("wind_tunnel");
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [docsOpen, setDocsOpen] = useState<boolean>(false);
+  const foleyRef = useRef<CfdAudioFoleyHandle | null>(null);
 
   // Workbench panels & transient scrubber state
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
@@ -103,6 +110,7 @@ const App: React.FC = () => {
         ev.preventDefault();
         setSimPaused((prev) => !prev);
       } else if (action.type === "resetCamera") {
+        setTourActive(false);
         setCameraMode("iso");
         setCameraResetSeq((n) => n + 1);
       } else if (action.type === "toggleLocale") {
@@ -119,14 +127,16 @@ const App: React.FC = () => {
   }, []);
 
   const deferredSetup = useDeferredValue(setup);
+  const deferredPitotPos = useDeferredValue(pitotPos);
 
   const aero = useMemo(() => evaluateAero(setup), [setup]);
+  const deferredAero = useMemo(() => evaluateAero(deferredSetup), [deferredSetup]);
   const components = useMemo(() => computeComponentBreakdown(deferredSetup), [deferredSetup]);
   const polar = useMemo(() => computeDragPolar(deferredSetup), [deferredSetup]);
   const lapSim = useMemo(() => runLapSim(deferredSetup, selectedCircuit), [deferredSetup, selectedCircuit]);
   const pitotData = useMemo(
-    () => samplePitotRake(deferredSetup, pitotPos[0], pitotPos[1], pitotPos[2]),
-    [deferredSetup, pitotPos],
+    () => samplePitotRake(deferredSetup, deferredPitotPos[0], deferredPitotPos[1], deferredPitotPos[2]),
+    [deferredSetup, deferredPitotPos],
   );
   const fiaReport = useMemo(
     () =>
@@ -136,8 +146,96 @@ const App: React.FC = () => {
     [rightCollapsed, activePanel, deferredSetup, selectedCircuit, teamName, sessionLabel, notes],
   );
 
+  // Sync live aerodynamic telemetry & pause state into opt-in Procedural Web Audio Foley
+  useEffect(() => {
+    foleyRef.current?.updateAerodynamics({
+      speedKmh: setup.speed_kmh,
+      drsOpen: setup.drs_open,
+      porpoisingStallActive: aero.porpoising_stall_active,
+      porpoisingIndex: aero.porpoising_index,
+      activityPhase,
+    });
+  }, [
+    setup.speed_kmh,
+    setup.drs_open,
+    aero.porpoising_stall_active,
+    aero.porpoising_index,
+    activityPhase,
+    soundEnabled,
+  ]);
+
+  useEffect(() => {
+    foleyRef.current?.setSimulationPaused(simPaused);
+  }, [simPaused]);
+
+  useEffect(() => {
+    return () => {
+      foleyRef.current?.dispose();
+      foleyRef.current = null;
+    };
+  }, []);
+
+  const handleToggleSound = useCallback(() => {
+    if (soundEnabled) {
+      foleyRef.current?.setEnabled(false);
+      setSoundEnabled(false);
+      return;
+    }
+    if (foleyRef.current) {
+      const ok = foleyRef.current.setEnabled(true);
+      foleyRef.current.setSimulationPaused(simPaused);
+      setSoundEnabled(ok);
+      return;
+    }
+    void import("./engines/cfdAudioFoley")
+      .then(({ createCfdAudioFoley }) => {
+        const handle = createCfdAudioFoley();
+        foleyRef.current = handle;
+        handle.updateAerodynamics({
+          speedKmh: setup.speed_kmh,
+          drsOpen: setup.drs_open,
+          porpoisingStallActive: aero.porpoising_stall_active,
+          porpoisingIndex: aero.porpoising_index,
+          activityPhase,
+        });
+        handle.setSimulationPaused(simPaused);
+        const ok = handle.setEnabled(true);
+        setSoundEnabled(ok);
+      })
+      .catch(() => {
+        setSoundEnabled(false);
+      });
+  }, [
+    soundEnabled,
+    simPaused,
+    setup.speed_kmh,
+    setup.drs_open,
+    aero.porpoising_stall_active,
+    aero.porpoising_index,
+    activityPhase,
+  ]);
+
+  const handleToggleTour = useCallback(() => {
+    setTourActive((prev) => {
+      const next = !prev;
+      if (next) {
+        setTourStopId("wind_tunnel");
+      }
+      foleyRef.current?.playFeedbackChime("tour");
+      return next;
+    });
+  }, []);
+
+  const handleChangeCameraMode = useCallback((mode: CameraMode) => {
+    setTourActive(false);
+    setCameraMode(mode);
+  }, []);
+
   const updateField = useCallback(<K extends keyof AeroSetup>(key: K, value: AeroSetup[K]) => {
     setTransientPlaying(false);
+    if (key === "drs_open") {
+      foleyRef.current?.playFeedbackChime("drs");
+    }
     startTransition(() => {
       setSetup((prev) => ({ ...prev, [key]: value }));
     });
@@ -153,6 +251,7 @@ const App: React.FC = () => {
 
   const handleApplyRecommended = useCallback((summary: CircuitSummary) => {
     setTransientPlaying(false);
+    foleyRef.current?.playFeedbackChime("preset");
     startTransition(() => {
       setSetup((prev) => ({
         ...prev,
@@ -165,18 +264,40 @@ const App: React.FC = () => {
     });
   }, []);
 
-  const handleSelectComponent = (cid: AeroComponentId | null) => {
-    setSelectedComponent(cid);
-    if (cid !== null) {
-      setActivePanel("inspect");
-    }
-  };
+  const handleSelectComponent = useCallback((cid: AeroComponentId | null) => {
+    startTransition(() => {
+      setSelectedComponent(cid);
+      if (cid !== null) {
+        setActivePanel("inspect");
+      }
+    });
+  }, []);
 
-  const handleSwapAB = () => {
-    const cur = setup;
-    setSetup(baselineA);
-    setBaselineA(cur);
-  };
+  const handleMovePitot = useCallback((pos: readonly [number, number, number]) => {
+    startTransition(() => {
+      setPitotPos(pos);
+    });
+  }, []);
+
+  const handleSwapAB = useCallback(() => {
+    foleyRef.current?.playFeedbackChime("preset");
+    startTransition(() => {
+      const cur = setup;
+      setSetup(baselineA);
+      setBaselineA(cur);
+    });
+  }, [setup, baselineA]);
+
+  const handleSelectActivityPhase = useCallback((phase: TunnelActivityPhaseId) => {
+    setActivityAutoCycle(false);
+    setActivityPhase(phase);
+    foleyRef.current?.playPhaseChime(phase);
+  }, []);
+
+  const handleSyncActivityPhase = useCallback((phase: TunnelActivityPhaseId) => {
+    setActivityPhase(phase);
+    foleyRef.current?.playPhaseChime(phase);
+  }, []);
 
   const abGhostDrsDelta = (setup.drs_open ? 1 : 0) - (baselineA.drs_open ? 1 : 0);
 
@@ -239,9 +360,39 @@ const App: React.FC = () => {
           >
             {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
           </button>
-          <Suspense fallback={null}>
-            <ProjectDocsDrawer lang={lang} />
-          </Suspense>
+          <button
+            type="button"
+            className={`topbar-docs-btn ${docsOpen ? "topbar-docs-open" : ""}`}
+            onMouseEnter={() => {
+              void import("./components/ProjectDocsDrawer");
+            }}
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: true } }));
+              }
+              setDocsOpen(true);
+            }}
+            aria-haspopup="dialog"
+            aria-expanded={docsOpen}
+            data-testid="project-docs-launcher"
+          >
+            <DocsLauncherIcon size={13} />
+            <span>{lang === "vi" ? "Tài Liệu Dự Án" : "Docs & Tech"}</span>
+          </button>
+          {docsOpen && (
+            <Suspense fallback={null}>
+              <ProjectDocsDrawer
+                lang={lang}
+                open={docsOpen}
+                onClose={() => {
+                  setDocsOpen(false);
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(new CustomEvent("tvt:pause-bg-webgl", { detail: { paused: false } }));
+                  }
+                }}
+              />
+            </Suspense>
+          )}
           <button
             type="button"
             className={`topbar-icon-btn ${showShortcuts ? "topbar-icon-active" : ""}`}
@@ -297,6 +448,7 @@ const App: React.FC = () => {
             onUpdateField={updateField}
             onApplyPreset={(presetSetup, cid) => {
               setTransientPlaying(false);
+              foleyRef.current?.playFeedbackChime("preset");
               startTransition(() => {
                 setSetup(presetSetup);
                 setSelectedCircuit(cid);
@@ -304,8 +456,11 @@ const App: React.FC = () => {
             }}
             onResetBaseline={() => {
               setTransientPlaying(false);
-              setSetup(BASELINE_SETUP);
-              setSelectedComponent(null);
+              foleyRef.current?.playFeedbackChime("preset");
+              startTransition(() => {
+                setSetup(BASELINE_SETUP);
+                setSelectedComponent(null);
+              });
             }}
             onLockBaselineA={() => {
               setBaselineA(setup);
@@ -325,7 +480,7 @@ const App: React.FC = () => {
               aero={aero}
               components={components}
               cameraMode={cameraMode}
-              onChangeCameraMode={setCameraMode}
+              onChangeCameraMode={handleChangeCameraMode}
               lightingMode={lightingMode}
               onToggleLightingMode={() => setLightingMode((m) => (m === "studio" ? "schlieren" : "studio"))}
               showStreamlines={showStreamlines}
@@ -344,8 +499,8 @@ const App: React.FC = () => {
               pitotPos={pitotPos}
               pitotData={pitotData}
               onMovePitot={(pos) => {
-                setPitotPos(pos);
-                setActivePanel("inspect");
+                handleMovePitot(pos);
+                startTransition(() => setActivePanel("inspect"));
               }}
               selectedComponent={selectedComponent}
               onSelectComponent={handleSelectComponent}
@@ -355,18 +510,23 @@ const App: React.FC = () => {
               onTogglePause={() => setSimPaused((v) => !v)}
               resetSignal={cameraResetSeq}
               onResetCamera={() => {
+                setTourActive(false);
                 setCameraMode("iso");
                 setCameraResetSeq((n) => n + 1);
               }}
               abGhostDrsDelta={abGhostDrsDelta}
               activityPhase={activityPhase}
               activityAutoCycle={activityAutoCycle}
-              onSelectActivityPhase={(phase) => {
-                setActivityAutoCycle(false);
-                setActivityPhase(phase);
-              }}
-              onSyncActivityPhase={setActivityPhase}
+              onSelectActivityPhase={handleSelectActivityPhase}
+              onSyncActivityPhase={handleSyncActivityPhase}
               onToggleActivityAutoCycle={() => setActivityAutoCycle((v) => !v)}
+              tourActive={tourActive}
+              tourStopId={tourStopId}
+              onToggleTour={handleToggleTour}
+              onSyncTourStop={setTourStopId}
+              onCancelTour={() => setTourActive(false)}
+              soundEnabled={soundEnabled}
+              onToggleSound={handleToggleSound}
               lang={lang}
               t={t}
             />
@@ -379,26 +539,27 @@ const App: React.FC = () => {
             collapsed={rightCollapsed}
             onToggleCollapse={() => setRightCollapsed((v) => !v)}
             activePanel={activePanel}
-            onChangePanel={setActivePanel}
+            onChangePanel={(panel) => startTransition(() => setActivePanel(panel))}
             setup={setup}
             baselineA={baselineA}
-            aero={aero}
+            aero={deferredAero}
             components={components}
             polar={polar}
             lapSim={lapSim}
             fiaReport={fiaReport}
             selectedCircuit={selectedCircuit}
-            onSelectCircuit={setSelectedCircuit}
+            onSelectCircuit={(cid) => startTransition(() => setSelectedCircuit(cid))}
             selectedComponent={selectedComponent}
             onSelectComponent={handleSelectComponent}
             pitotActive={pitotActive}
             onTogglePitot={() => setPitotActive((v) => !v)}
             pitotPos={pitotPos}
             pitotData={pitotData}
-            onMovePitot={setPitotPos}
+            onMovePitot={handleMovePitot}
             onApplySetup={(next) => {
               setTransientPlaying(false);
-              setSetup(next);
+              foleyRef.current?.playFeedbackChime("preset");
+              startTransition(() => setSetup(next));
             }}
             onApplyRecommended={handleApplyRecommended}
             onLockBaselineA={() => setBaselineA(setup)}
@@ -418,7 +579,7 @@ const App: React.FC = () => {
       <Suspense fallback={<div className="transient-dock" />}>
         <TransientDock
           setup={setup}
-          aero={aero}
+          aero={deferredAero}
           transientTime={transientTime}
           transientPlaying={transientPlaying}
           onToggleTransientPlay={() => setTransientPlaying((v) => !v)}

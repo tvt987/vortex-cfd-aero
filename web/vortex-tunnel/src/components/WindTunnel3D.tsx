@@ -19,6 +19,8 @@ import {
   getPhaseDescriptor,
   type TunnelActivityPhaseId,
 } from "../engines/tunnelActivityDirector";
+import type { GuidedTourStopId } from "../engines/tunnelCameraTour";
+import { CompassTourIcon, VolumeOffIcon, VolumeOnIcon } from "./Icons";
 
 export interface WindTunnel3DProps {
   setup: AeroSetup;
@@ -55,6 +57,13 @@ export interface WindTunnel3DProps {
   onSelectActivityPhase: (phase: TunnelActivityPhaseId) => void;
   onSyncActivityPhase: (phase: TunnelActivityPhaseId) => void;
   onToggleActivityAutoCycle: () => void;
+  tourActive: boolean;
+  tourStopId: GuidedTourStopId;
+  onToggleTour: () => void;
+  onSyncTourStop: (stop: GuidedTourStopId) => void;
+  onCancelTour: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
   lang: Lang;
   t: TranslationDict;
 }
@@ -94,6 +103,13 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
   onSelectActivityPhase,
   onSyncActivityPhase,
   onToggleActivityAutoCycle,
+  tourActive,
+  tourStopId,
+  onToggleTour,
+  onSyncTourStop,
+  onCancelTour,
+  soundEnabled,
+  onToggleSound,
   lang,
   t,
 }) => {
@@ -108,12 +124,16 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
     onHoverComponent,
     onMovePitot,
     onSyncActivityPhase,
+    onSyncTourStop,
+    onCancelTour,
   });
   callbacksRef.current = {
     onSelectComponent,
     onHoverComponent,
     onMovePitot,
     onSyncActivityPhase,
+    onSyncTourStop,
+    onCancelTour,
   };
 
   // Mount persistent 3D WebGL Wind Tunnel ONCE — never unmounts across workbench interactions
@@ -142,6 +162,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
           abGhostDrsDelta,
           activityPhase,
           activityAutoCycle,
+          tourActive,
         },
         {
           onSelectComponent: (cid) => callbacksRef.current.onSelectComponent(cid),
@@ -150,6 +171,8 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
           onCalloutsUpdate: (pins) => setCalloutPins(pins),
           onMetricsUpdate: (m) => setStageMetrics(m),
           onActivityPhaseChange: (phase) => callbacksRef.current.onSyncActivityPhase(phase),
+          onTourStopChange: (stop) => callbacksRef.current.onSyncTourStop(stop),
+          onTourCancel: () => callbacksRef.current.onCancelTour(),
         },
       );
       engineRef.current = engine;
@@ -184,6 +207,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
       abGhostDrsDelta,
       activityPhase,
       activityAutoCycle,
+      tourActive,
     });
   }, [
     setup,
@@ -202,6 +226,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
     abGhostDrsDelta,
     activityPhase,
     activityAutoCycle,
+    tourActive,
   ]);
 
   useEffect(() => {
@@ -217,6 +242,15 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
   };
 
   const getComponentById = (id: string) => components.components.find((c) => c.component_id === id);
+
+  const activeTourStopLabel =
+    tourStopId === "aerodynamicist"
+      ? t.tourStopAerodynamicist
+      : tourStopId === "smoke_rake"
+        ? t.tourStopSmokeRake
+        : tourStopId === "rear_diffuser"
+          ? t.tourStopRearDiffuser
+          : t.tourStopWindTunnel;
 
   return (
     <div className="viewport-stage-shell" data-testid="wind-tunnel-stage">
@@ -235,7 +269,7 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
             <button
               key={mode}
               type="button"
-              className={`vp-pill-btn ${cameraMode === mode ? "vp-pill-active" : ""}`}
+              className={`vp-pill-btn ${!tourActive && cameraMode === mode ? "vp-pill-active" : ""}`}
               onClick={() => onChangeCameraMode(mode)}
               data-testid={`cam-${mode}`}
             >
@@ -244,6 +278,17 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
           ))}
           <button type="button" className="vp-pill-btn" onClick={onResetCamera} title="R" data-testid="cam-reset">
             {t.hudResetCam}
+          </button>
+          <button
+            type="button"
+            className={`vp-pill-btn vp-pill-inline ${tourActive ? "vp-pill-emerald" : ""}`}
+            aria-pressed={tourActive}
+            aria-label={t.tourAriaLabel}
+            onClick={onToggleTour}
+            data-testid="tour-toggle-btn"
+          >
+            <CompassTourIcon size={11} />
+            <span>{tourActive ? t.tourOnPill : t.tourOffPill}</span>
           </button>
         </div>
 
@@ -295,6 +340,17 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
             data-testid="lighting-mode-btn"
           >
             {lightingMode === "studio" ? t.lightingStudio : t.lightingSchlieren}
+          </button>
+          <button
+            type="button"
+            className={`vp-pill-btn vp-pill-inline ${soundEnabled ? "vp-pill-cyan" : ""}`}
+            aria-pressed={soundEnabled}
+            aria-label={t.soundAriaLabel}
+            onClick={onToggleSound}
+            data-testid="sound-toggle-btn"
+          >
+            {soundEnabled ? <VolumeOnIcon size={11} /> : <VolumeOffIcon size={11} />}
+            <span>{soundEnabled ? t.soundOnPill : t.soundOffPill}</span>
           </button>
           <button type="button" className="vp-pill-btn" onClick={onTogglePause} aria-pressed={paused}>
             {paused ? t.hudPlay : t.hudPause}
@@ -457,6 +513,11 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
             <span className="vp-legend-txt">+1.0 STAG</span>
           </div>
           <div className="vp-status-strip">
+            {tourActive && (
+              <span className="vp-badge vp-badge-emerald" data-testid="tour-active-stop">
+                {`TOUR: ${activeTourStopLabel.toUpperCase()}`}
+              </span>
+            )}
             <span className={`vp-badge ${setup.drs_open ? "vp-badge-cyan" : "vp-badge-slate"}`}>
               {setup.drs_open ? "DRS OPEN" : "DRS CLOSED"}
             </span>

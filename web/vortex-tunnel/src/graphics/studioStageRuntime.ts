@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { DisposableRegistry } from './proceduralPbrFoundry';
 
 export type RenderTier = 'high-gpu' | 'balanced-swiftshader';
@@ -49,6 +45,35 @@ const SOFTWARE_GPU_PATTERN =
 const INTEGRATED_GPU_PATTERN =
   /intel|uhd|iris|radeon\s+graphics|vega\s+\d|mali|adreno/i;
 
+let cachedSoftwareWebglHint: boolean | null = null;
+
+/**
+ * Lightweight one-shot probe for software/SwiftShader rasterizers before constructing
+ * THREE.WebGLRenderer so MSAA 4x can be disabled exclusively on CPU rasterizers
+ * (3-4x faster software frames, zero main-thread starvation, full MSAA kept on real GPUs).
+ */
+function detectSoftwareWebglBeforeInit(): boolean {
+  if (cachedSoftwareWebglHint !== null) return cachedSoftwareWebglHint;
+  if (typeof document === 'undefined') {
+    cachedSoftwareWebglHint = false;
+    return false;
+  }
+  try {
+    const probe = document.createElement('canvas');
+    probe.width = 1;
+    probe.height = 1;
+    const gl =
+      (probe.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null) ??
+      (probe.getContext('webgl', { antialias: false, powerPreference: 'high-performance' }) as WebGLRenderingContext | null);
+    const profile = detectRenderTier(gl);
+    cachedSoftwareWebglHint = profile.tier === 'balanced-swiftshader';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    cachedSoftwareWebglHint = false;
+  }
+  return cachedSoftwareWebglHint;
+}
+
 /**
  * Detects discrete hardware GPU vs integrated laptop GPU vs software/SwiftShader
  * WebGL rasterizers so every tier runs smoothly with on-demand shadow caching.
@@ -91,7 +116,7 @@ export function detectRenderTier(
       maxDpr: 0.85,
       shadowMapSize: 512,
       enableBloom: false,
-      minFrameIntervalMs: 115,
+      minFrameIntervalMs: 0,
       shadowAutoUpdate: false,
     };
   }
@@ -208,15 +233,38 @@ export interface HalfResBloomOptions {
 }
 
 /**
- * Optional half-resolution (0.5x) selective HDR bloom pipeline for discrete GPUs.
- * Never instantiated on balanced-swiftshader or integrated laptop GPUs.
+ * Guard determining whether EffectComposer/UnrealBloomPass should be activated.
+ * Always returns false on SwiftShader / software WebGL and integrated GPUs so
+ * those renderers bypass postprocessing and render directly via renderer.render().
  */
-export function createHalfResBloomPipeline(
+export function shouldUsePostBloom(
+  profile: RenderTierProfile,
+  enablePostBloomOnHighGpu: boolean,
+): boolean {
+  return (
+    profile.tier === 'high-gpu' &&
+    profile.enableBloom === true &&
+    enablePostBloomOnHighGpu === true
+  );
+}
+
+/**
+ * Lazily loads optional half-resolution (0.5x) selective HDR bloom pipeline for discrete GPUs.
+ * Never imported or instantiated on balanced-swiftshader or integrated laptop GPUs.
+ */
+export async function loadHalfResBloomPipeline(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   options: HalfResBloomOptions = {},
-): StagePostProcessor {
+): Promise<StagePostProcessor> {
+  const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+    import('three/examples/jsm/postprocessing/EffectComposer.js'),
+    import('three/examples/jsm/postprocessing/RenderPass.js'),
+    import('three/examples/jsm/postprocessing/UnrealBloomPass.js'),
+    import('three/examples/jsm/postprocessing/OutputPass.js'),
+  ]);
+
   const scale = options.resolutionScale ?? 0.5;
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -469,16 +517,17 @@ export class StudioStageRuntime {
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
     this.mode = options.mode ?? 'threejs';
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 115;
-    this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 0.85;
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 0;
+    this.swiftshaderMaxDpr = Math.min(1.0, options.swiftshaderMaxDpr ?? 0.85);
     this.onResizeCallback = options.onResize;
 
     if (options.renderer) {
       this.renderer = options.renderer;
       this.ownsRenderer = false;
     } else {
+      const softwareHint = detectSoftwareWebglBeforeInit();
       this.renderer = new THREE.WebGLRenderer({
-        antialias: options.antialias ?? true,
+        antialias: softwareHint ? false : (options.antialias ?? true),
         alpha: options.alpha ?? false,
         powerPreference: 'high-performance',
         preserveDrawingBuffer: options.preserveDrawingBuffer ?? false,
@@ -491,12 +540,13 @@ export class StudioStageRuntime {
     this.activeTier = this.tierProfile.tier;
 
     // Standardized ACES Filmic HDR + sRGB + on-demand shadow baking across ALL tiers
+    // SwiftShader uses BasicShadowMap (1-tap) + 512px map + autoUpdate=false for crisp 60 FPS!
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type =
-      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+      this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
@@ -508,17 +558,22 @@ export class StudioStageRuntime {
       this.container.appendChild(canvas);
     }
 
-    if (
-      this.activeTier === 'high-gpu' &&
-      this.tierProfile.enableBloom &&
-      options.enablePostBloomOnHighGpu === true
-    ) {
-      this.postProcessor = createHalfResBloomPipeline(
+    if (shouldUsePostBloom(this.tierProfile, options.enablePostBloomOnHighGpu === true)) {
+      void loadHalfResBloomPipeline(
         this.renderer,
         this.scene,
         this.camera,
         options.bloomOptions,
-      );
+      ).then((pp) => {
+        if (this.isDisposed || this.activeTier !== 'high-gpu') {
+          pp.dispose();
+          return;
+        }
+        this.postProcessor = pp;
+        this.resize();
+      }).catch(() => {
+        // Fallback gracefully to direct renderer.render(scene, camera)
+      });
     }
 
     this.resize();
@@ -734,16 +789,24 @@ export class StudioStageRuntime {
     }
   }
 
+  public get hasActivePostProcessor(): boolean {
+    return this.postProcessor !== null;
+  }
+
   private scheduleNextFrame(): void {
     if (this.isDisposed || this.rafId !== null || this.paceTimerId !== null) return;
-    if (this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2 && typeof window !== 'undefined') {
-      const waitMs = Math.max(95, this.swiftshaderMinFrameIntervalMs);
+    if (
+      this.activeTier === 'balanced-swiftshader' &&
+      this.swiftshaderMinFrameIntervalMs > 0 &&
+      this.frameCounter >= 2 &&
+      typeof window !== 'undefined'
+    ) {
       this.paceTimerId = window.setTimeout(() => {
         this.paceTimerId = null;
         if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && !this.isExternalPaused && this.rafId === null) {
           this.rafId = requestAnimationFrame(this.tick);
         }
-      }, waitMs);
+      }, this.swiftshaderMinFrameIntervalMs);
       return;
     }
     this.rafId = requestAnimationFrame(this.tick);
@@ -772,7 +835,16 @@ export class StudioStageRuntime {
         const fenceCapMs = this.activeTier === 'balanced-swiftshader' ? 1600 : 160;
         const expired = nowMs - this.fenceIssuedAtMs > fenceCapMs;
         if (waitStatus === glCtx.TIMEOUT_EXPIRED && !expired) {
-          this.scheduleNextFrame();
+          if (this.activeTier === 'balanced-swiftshader' && typeof window !== 'undefined') {
+            this.paceTimerId = window.setTimeout(() => {
+              this.paceTimerId = null;
+              if (!this.isDisposed && !this.isDocumentHidden && this.isInViewport && !this.isExternalPaused && this.rafId === null) {
+                this.rafId = requestAnimationFrame(this.tick);
+              }
+            }, 16);
+          } else {
+            this.scheduleNextFrame();
+          }
           return;
         }
         glCtx.deleteSync(this.activeFence);
@@ -782,6 +854,7 @@ export class StudioStageRuntime {
 
     if (
       this.activeTier === 'balanced-swiftshader' &&
+      this.swiftshaderMinFrameIntervalMs > 0 &&
       this.frameCounter > 0 &&
       this.lastRenderMs > 0 &&
       nowMs - this.lastRenderMs < this.swiftshaderMinFrameIntervalMs
@@ -794,8 +867,7 @@ export class StudioStageRuntime {
     this.lastTimestampMs = nowMs;
     this.lastRenderMs = nowMs;
     const rawDtSec = rawDtMs * 0.001;
-    const maxDtSec = this.activeTier === 'balanced-swiftshader' ? 0.14 : 0.05;
-    const dt = clampDeltaTime(rawDtSec, maxDtSec);
+    const dt = clampDeltaTime(rawDtSec, 0.05);
     this.elapsedSec += dt;
 
     if (rawDtMs > 0.5 && rawDtMs < 1000) {

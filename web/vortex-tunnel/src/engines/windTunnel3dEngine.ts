@@ -37,6 +37,14 @@ import {
   type TunnelActivityPhaseId,
   type TunnelDirectorState,
 } from "./tunnelActivityDirector";
+import {
+  advanceTourState,
+  createInitialTourState,
+  evaluateGuidedTourCamera,
+  setTourActive,
+  type GuidedTourState,
+  type GuidedTourStopId,
+} from "./tunnelCameraTour";
 
 export type CameraMode = "iso" | "diffuser" | "side" | "top" | "vortex";
 export type TunnelLightingMode = "studio" | "schlieren";
@@ -59,6 +67,7 @@ export interface WindTunnelSceneState {
   abGhostDrsDelta: number; // -1..+1 visual A/B diff indicator
   activityPhase: TunnelActivityPhaseId;
   activityAutoCycle: boolean;
+  tourActive: boolean;
 }
 
 export interface CameraPreset {
@@ -315,6 +324,8 @@ export interface WindTunnelEngineCallbacks {
   onCalloutsUpdate?: (pins: ProjectedCalloutPin[]) => void;
   onMetricsUpdate?: (metrics: TvtStageMetrics) => void;
   onActivityPhaseChange?: (phase: TunnelActivityPhaseId) => void;
+  onTourStopChange?: (stop: GuidedTourStopId) => void;
+  onTourCancel?: () => void;
 }
 
 export class WindTunnel3DEngine {
@@ -351,6 +362,8 @@ export class WindTunnel3DEngine {
 
   private state: WindTunnelSceneState;
   private directorState: TunnelDirectorState;
+  private tourState: GuidedTourState;
+  private lastTourStopId: GuidedTourStopId | null = null;
   private orbitTarget: CameraPreset = { ...CAMERA_PRESETS.iso, target: [...CAMERA_PRESETS.iso.target] };
   private orbitCurrent: CameraPreset = { ...CAMERA_PRESETS.iso, target: [...CAMERA_PRESETS.iso.target] };
   private drsAngleCur = 0;
@@ -383,6 +396,7 @@ export class WindTunnel3DEngine {
       initialState.activityPhase,
       initialState.activityAutoCycle,
     );
+    this.tourState = createInitialTourState(initialState.tourActive);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#090e18");
@@ -779,6 +793,7 @@ export class WindTunnel3DEngine {
     const lightingChanged = next.lightingMode !== this.state.lightingMode;
     const phaseChanged = next.activityPhase !== this.directorState.phase;
     const autoChanged = next.activityAutoCycle !== this.directorState.autoCycle;
+    const tourChanged = next.tourActive !== this.tourState.active;
     const geometryMutated =
       next.setup.drs_open !== this.state.setup.drs_open ||
       next.setup.ride_height_mm !== this.state.setup.ride_height_mm ||
@@ -788,6 +803,17 @@ export class WindTunnel3DEngine {
       phaseChanged;
 
     this.state = next;
+
+    if (tourChanged) {
+      this.tourState = setTourActive(this.tourState, next.tourActive);
+      if (next.tourActive) {
+        const pose = evaluateGuidedTourCamera(this.tourState);
+        this.lastTourStopId = pose.activeStopId;
+        this.callbacks.onTourStopChange?.(pose.activeStopId);
+      } else {
+        this.lastTourStopId = null;
+      }
+    }
 
     if (phaseChanged) {
       this.directorState = selectTunnelPhase(
@@ -802,7 +828,7 @@ export class WindTunnel3DEngine {
       };
     }
 
-    if (camChanged) {
+    if (camChanged && !next.tourActive) {
       this.jumpCameraPreset(next.cameraMode);
     }
     if (lightingChanged) {
@@ -897,9 +923,29 @@ export class WindTunnel3DEngine {
     const stalled = aero.porpoising_stall_active;
     const stallSev = stalled ? Math.min(1.0, Math.max(0.0, (18.0 - setup.ride_height_mm) / 3.0)) : 0.0;
 
-    // 1. Exponentially damped orbital camera
-    const alpha = animDt > 0 ? 1 - Math.exp(-8.5 * animDt) : 0.35;
-    this.orbitCurrent.theta += (this.orbitTarget.theta - this.orbitCurrent.theta) * alpha;
+    // 1. Cinematic Guided Camera Tour & Exponentially damped orbital camera
+    if (this.tourState.active) {
+      this.tourState = advanceTourState(this.tourState, animDt);
+      const pose = evaluateGuidedTourCamera(this.tourState);
+      this.orbitTarget.theta = pose.theta;
+      this.orbitTarget.phi = pose.phi;
+      this.orbitTarget.radius = pose.radius;
+      this.orbitTarget.target[0] = pose.target[0];
+      this.orbitTarget.target[1] = pose.target[1];
+      this.orbitTarget.target[2] = pose.target[2];
+      if (pose.activeStopId !== this.lastTourStopId) {
+        this.lastTourStopId = pose.activeStopId;
+        this.callbacks.onTourStopChange?.(pose.activeStopId);
+      }
+    }
+
+    const alpha = animDt > 0 ? 1 - Math.exp(-(this.tourState.active ? 5.2 : 8.5) * animDt) : 0.35;
+    let thetaDelta = this.orbitTarget.theta - this.orbitCurrent.theta;
+    if (this.tourState.active) {
+      thetaDelta = ((thetaDelta + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (thetaDelta < -Math.PI) thetaDelta += Math.PI * 2;
+    }
+    this.orbitCurrent.theta += thetaDelta * alpha;
     this.orbitCurrent.phi += (this.orbitTarget.phi - this.orbitCurrent.phi) * alpha;
     this.orbitCurrent.radius += (this.orbitTarget.radius - this.orbitCurrent.radius) * alpha;
     this.orbitCurrent.target[0] += (this.orbitTarget.target[0] - this.orbitCurrent.target[0]) * alpha;
@@ -1157,6 +1203,10 @@ export class WindTunnel3DEngine {
       this.lastPointerX = ev.clientX;
       this.lastPointerY = ev.clientY;
       this.dragMovedPx = Math.hypot(ev.clientX - this.pointerDownX, ev.clientY - this.pointerDownY);
+      if (this.dragMovedPx >= 4 && this.tourState.active) {
+        this.tourState = setTourActive(this.tourState, false);
+        this.callbacks.onTourCancel?.();
+      }
       this.orbitTarget.theta -= dx * 0.0075;
       this.orbitTarget.phi = Math.max(0.20, Math.min(1.49, this.orbitTarget.phi - dy * 0.0055));
       if (this.state.paused) {
@@ -1208,6 +1258,10 @@ export class WindTunnel3DEngine {
   private readonly onWheel = (ev: WheelEvent): void => {
     if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
     ev.preventDefault();
+    if (this.tourState.active) {
+      this.tourState = setTourActive(this.tourState, false);
+      this.callbacks.onTourCancel?.();
+    }
     this.orbitTarget.radius = Math.max(3.2, Math.min(9.5, this.orbitTarget.radius + ev.deltaY * 0.0038));
     if (this.state.paused) {
       this.runtime.requestImmediateFrame();
