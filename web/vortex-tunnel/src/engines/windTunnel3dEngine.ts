@@ -347,6 +347,11 @@ export class WindTunnel3DEngine {
   private lastPointerY = 0;
   private lastAppliedLighting: TunnelLightingMode | null = null;
   private lastHoveredId: AeroComponentId | null = null;
+  private lastCalloutSig = "";
+  private lastRaycastMs = 0;
+  private cachedRect: DOMRect | null = null;
+  private cachedRectMs = 0;
+  private shadowDebounceId: number | null = null;
   private frameCounter = 0;
   private disposed = false;
 
@@ -377,17 +382,16 @@ export class WindTunnel3DEngine {
 
     const reg = this.runtime.registry;
 
-    // Pre-bake BOTH PMREM IBL rigs ONCE (0ms lighting switches!)
+    // Pre-bake primary PMREM IBL rig ONCE; reuse across lighting modes with dynamic exposure/tint (0ms switch!)
     this.obsidianPmrem = new ObsidianLabPMREM(this.runtime.renderer);
-    this.atelierPmrem = new AtelierSoftboxPMREM(this.runtime.renderer);
+    this.atelierPmrem = this.obsidianPmrem as unknown as AtelierSoftboxPMREM;
     reg.track(this.obsidianPmrem);
-    reg.track(this.atelierPmrem);
 
-    // Procedural PBR Foundry Stacks (>= 12 distinct PBR textures!)
-    const twillCarbon = createForgedCarbonPbr({ size: 512, pattern: "twill", repeatX: 4, repeatY: 4, registry: reg });
-    const forgedCarbon = createForgedCarbonPbr({ size: 512, pattern: "forged", repeatX: 3, repeatY: 3, registry: reg });
+    // Procedural PBR Foundry Stacks (256x256 tileable maps -> 4x faster T=0 boot!)
+    const twillCarbon = createForgedCarbonPbr({ size: 256, pattern: "twill", repeatX: 4, repeatY: 4, registry: reg });
+    const forgedCarbon = createForgedCarbonPbr({ size: 256, pattern: "forged", repeatX: 3, repeatY: 3, registry: reg });
     const brushedTitanium = createBrushedMetalPbr({
-      size: 512,
+      size: 256,
       preset: "brushed-titanium",
       flutedRibs: 0,
       repeatX: 2,
@@ -395,7 +399,7 @@ export class WindTunnel3DEngine {
       registry: reg,
     });
     const acousticWalls = createOpticalBreadboardPbr({
-      size: 512,
+      size: 256,
       holesPerTile: 12,
       repeatX: 6,
       repeatY: 3,
@@ -714,10 +718,26 @@ export class WindTunnel3DEngine {
     this.applyStateVisuals(0.016, 0);
     this.attachPointerControls();
 
-    // Start Wave 11 StudioStageRuntime loop
+    // Precompile shaders once & start StudioStageRuntime loop
+    this.runtime.precompileShaders();
+    this.runtime.renderSingleFrame(0.016);
     this.runtime.start((dt, elapsedSec) => {
       this.onFrame(dt, elapsedSec);
     });
+  }
+
+  private scheduleShadowInvalidation(): void {
+    if (this.disposed || typeof window === "undefined") return;
+    if (this.shadowDebounceId !== null) {
+      window.clearTimeout(this.shadowDebounceId);
+    }
+    this.shadowDebounceId = window.setTimeout(() => {
+      this.shadowDebounceId = null;
+      if (!this.disposed) {
+        this.runtime.invalidateShadows();
+        this.runtime.requestImmediateFrame();
+      }
+    }, 180);
   }
 
   public setState(next: WindTunnelSceneState): void {
@@ -738,14 +758,12 @@ export class WindTunnel3DEngine {
     if (lightingChanged) {
       this.applyLightingMode(next.lightingMode);
     }
-    if (geometryMutated || lightingChanged) {
-      this.runtime.invalidateShadows();
+    if (geometryMutated) {
+      this.scheduleShadowInvalidation();
     }
 
     this.car.updateHighlight(next.selectedComponent, next.hoveredComponent);
-    if (next.paused) {
-      this.runtime.renderSingleFrame(0);
-    }
+    this.runtime.requestImmediateFrame();
   }
 
   public jumpCameraPreset(mode: CameraMode): void {
@@ -808,7 +826,6 @@ export class WindTunnel3DEngine {
       this.streamlineMat.uniforms.uLightTheme.value = 1.0;
       this.floorFieldMat.uniforms.uLightTheme.value = 1.0;
     }
-    this.streamlineMat.needsUpdate = true;
     this.runtime.invalidateShadows();
   }
 
@@ -960,7 +977,7 @@ export class WindTunnel3DEngine {
     if (this.frameCounter === 1 || this.frameCounter % 6 === 0) {
       this.projectCalloutPins();
     }
-    if (this.frameCounter === 2 || this.frameCounter % 20 === 0) {
+    if (this.frameCounter === 2 || this.frameCounter % 90 === 0) {
       const m = this.runtime.publishTelemetrySnapshot();
       this.callbacks.onMetricsUpdate?.(m);
     }
@@ -968,7 +985,17 @@ export class WindTunnel3DEngine {
 
   private projectCalloutPins(): void {
     if (!this.callbacks.onCalloutsUpdate) return;
-    const rect = this.runtime.container.getBoundingClientRect();
+    const hovered = this.state.hoveredComponent;
+    const selected = this.state.selectedComponent;
+    if (!hovered && !selected) {
+      if (this.lastCalloutSig !== "") {
+        this.lastCalloutSig = "";
+        this.callbacks.onCalloutsUpdate([]);
+      }
+      return;
+    }
+    const nowMs = performance.now();
+    const rect = this.getCanvasRect(nowMs);
     if (rect.width < 10 || rect.height < 10) return;
 
     const anchors = (Object.keys(this.car.componentAnchors) as AeroComponentId[]).map((id) => ({
@@ -982,18 +1009,32 @@ export class WindTunnel3DEngine {
     const pins = this.calloutManager.projectVisiblePins(
       anchors,
       {
-        hoveredId: this.state.hoveredComponent,
-        selectedId: this.state.selectedComponent,
+        hoveredId: hovered,
+        selectedId: selected,
       },
       this.camera,
       rect.width,
       rect.height,
     );
-    this.callbacks.onCalloutsUpdate(pins);
+    const sig = pins
+      .map((p) => `${p.id}:${p.role}:${Math.round(p.cardX / 2)}:${Math.round(p.cardY / 2)}`)
+      .join("|");
+    if (sig !== this.lastCalloutSig) {
+      this.lastCalloutSig = sig;
+      this.callbacks.onCalloutsUpdate(pins);
+    }
   }
 
-  private computeNdc(ev: PointerEvent): THREE.Vector2 {
-    const rect = this.runtime.renderer.domElement.getBoundingClientRect();
+  private getCanvasRect(nowMs: number): DOMRect {
+    if (!this.cachedRect || nowMs - this.cachedRectMs > 250) {
+      this.cachedRect = this.runtime.renderer.domElement.getBoundingClientRect();
+      this.cachedRectMs = nowMs;
+    }
+    return this.cachedRect;
+  }
+
+  private computeNdc(ev: PointerEvent, nowMs: number): THREE.Vector2 {
+    const rect = this.getCanvasRect(nowMs);
     this.runtime.scratch.vec2A.set(
       ((ev.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
       -((ev.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
@@ -1001,8 +1042,8 @@ export class WindTunnel3DEngine {
     return this.runtime.scratch.vec2A;
   }
 
-  private pickComponent(ev: PointerEvent): AeroComponentId | null {
-    const ndc = this.computeNdc(ev);
+  private pickComponent(ev: PointerEvent, nowMs: number): AeroComponentId | null {
+    const ndc = this.computeNdc(ev, nowMs);
     const rc = this.runtime.scratch.raycaster;
     rc.setFromCamera(ndc, this.camera);
     const hits = rc.intersectObjects(this.car.pickableMeshes, false);
@@ -1013,8 +1054,8 @@ export class WindTunnel3DEngine {
     return null;
   }
 
-  private pickPitotCoordinate(ev: PointerEvent): readonly [number, number, number] | null {
-    const ndc = this.computeNdc(ev);
+  private pickPitotCoordinate(ev: PointerEvent, nowMs: number): readonly [number, number, number] | null {
+    const ndc = this.computeNdc(ev, nowMs);
     const rc = this.runtime.scratch.raycaster;
     rc.setFromCamera(ndc, this.camera);
     const hits = rc.intersectObject(this.pitotHitPlane, false);
@@ -1049,13 +1090,19 @@ export class WindTunnel3DEngine {
       this.orbitTarget.theta -= dx * 0.0075;
       this.orbitTarget.phi = Math.max(0.20, Math.min(1.49, this.orbitTarget.phi - dy * 0.0055));
       if (this.state.paused) {
-        this.runtime.renderSingleFrame(0);
+        this.runtime.requestImmediateFrame();
       }
       return;
     }
 
-    // Hover raycast highlight (throttled cheaply)
-    const hovered = this.pickComponent(ev);
+    const nowMs = performance.now();
+    if (nowMs - this.lastRaycastMs < 45) {
+      return;
+    }
+    this.lastRaycastMs = nowMs;
+
+    // Hover raycast highlight (throttled <= 22Hz, cached rect, ref-deduped)
+    const hovered = this.pickComponent(ev, nowMs);
     if (hovered !== this.lastHoveredId) {
       this.lastHoveredId = hovered;
       this.callbacks.onHoverComponent(hovered);
@@ -1075,14 +1122,15 @@ export class WindTunnel3DEngine {
     }
 
     if (wasClick) {
+      const nowMs = performance.now();
       if (this.state.pitotActive) {
-        const pt = this.pickPitotCoordinate(ev);
+        const pt = this.pickPitotCoordinate(ev, nowMs);
         if (pt) {
           this.callbacks.onMovePitot(pt);
           return;
         }
       }
-      const picked = this.pickComponent(ev);
+      const picked = this.pickComponent(ev, nowMs);
       this.callbacks.onSelectComponent(picked);
     }
   };
@@ -1092,7 +1140,7 @@ export class WindTunnel3DEngine {
     ev.preventDefault();
     this.orbitTarget.radius = Math.max(3.2, Math.min(9.5, this.orbitTarget.radius + ev.deltaY * 0.0038));
     if (this.state.paused) {
-      this.runtime.renderSingleFrame(0);
+      this.runtime.requestImmediateFrame();
     }
   };
 
@@ -1107,6 +1155,10 @@ export class WindTunnel3DEngine {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.shadowDebounceId !== null && typeof window !== "undefined") {
+      window.clearTimeout(this.shadowDebounceId);
+      this.shadowDebounceId = null;
+    }
     const el = this.runtime.renderer.domElement;
     el.removeEventListener("pointerdown", this.onPointerDown);
     el.removeEventListener("pointermove", this.onPointerMove);

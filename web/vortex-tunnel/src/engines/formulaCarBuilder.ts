@@ -366,10 +366,10 @@ export function buildSculptedFormulaCar(
   chassisGroup.add(componentGroups.rear_wing);
   carRoot.add(componentGroups.wheels);
 
-  // Per-component physical materials (so hovering/selecting highlights cleanly without mutating sibling assemblies)
-  const makeLiveryMat = (tint = "#ffffff", metalness = 0.78, roughness = 0.24) =>
+  // Per-component calibrated MeshStandardMaterials (0 MeshPhysicalMaterial clearcoat shader bloat!)
+  const makeLiveryMat = (tint = "#ffffff", metalness = 0.78, roughness = 0.20) =>
     registry.track(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: tint,
         map: mats.satinLivery.map,
         normalMap: mats.satinLivery.normalMap,
@@ -378,40 +378,34 @@ export function buildSculptedFormulaCar(
         metalnessMap: mats.satinLivery.metalnessMap,
         metalness,
         roughness,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.07,
-        envMapIntensity: 1.35,
+        envMapIntensity: 1.45,
       }),
     );
 
   const makeCarbonMat = (forged = false) => {
     const stack = forged ? mats.forgedCarbon : mats.twillCarbon;
     return registry.track(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: "#d4dce8",
         map: stack.map,
         normalMap: stack.normalMap,
         normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: stack.roughnessMap,
         metalnessMap: stack.metalnessMap,
-        metalness: 0.45,
-        roughness: 0.32,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.18,
-        envMapIntensity: 1.2,
+        metalness: 0.48,
+        roughness: 0.28,
+        envMapIntensity: 1.3,
       }),
     );
   };
 
   const makeAccentMat = (hex: string) =>
     registry.track(
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: hex,
-        metalness: 0.55,
-        roughness: 0.18,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 1.4,
+        metalness: 0.58,
+        roughness: 0.16,
+        envMapIntensity: 1.5,
       }),
     );
 
@@ -491,23 +485,21 @@ export function buildSculptedFormulaCar(
     new THREE.MeshStandardMaterial({ color: "#090d14", roughness: 0.88, metalness: 0.15 }),
   );
   const helmetMat = registry.track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: "#f8fafc",
-      metalness: 0.42,
+      metalness: 0.45,
       roughness: 0.12,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.5,
+      envMapIntensity: 1.55,
     }),
   );
   const visorMat = registry.track(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: "#0ea5e9",
       emissive: "#0369a1",
       emissiveIntensity: 0.35,
       metalness: 0.95,
       roughness: 0.06,
-      clearcoat: 1.0,
+      envMapIntensity: 1.6,
     }),
   );
   const rainLightMat = registry.track(

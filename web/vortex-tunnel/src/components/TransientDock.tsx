@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { memo, useDeferredValue, useMemo } from "react";
 import {
   computeRakeFromRideHeights,
   computeRearRideHeightMm,
@@ -32,16 +32,17 @@ const TransientDock: React.FC<TransientDockProps> = ({
   t,
 }) => {
   const rearRh = computeRearRideHeightMm(setup.ride_height_mm, setup.rake_deg);
+  const deferredSetup = useDeferredValue(setup);
 
-  // Precompute 25-point transient oscilloscope waveform cleanly
+  // Precompute 25-point transient oscilloscope waveform cleanly off critical slider path
   const waveData = useMemo(() => {
     const pts = [];
     for (let i = 0; i <= 24; i++) {
       const timeSec = (i / 24) * 12.0;
-      pts.push(evaluateTransientFrame(timeSec, setup));
+      pts.push(evaluateTransientFrame(timeSec, deferredSetup));
     }
     return pts;
-  }, [setup.front_wing_deg, setup.rear_wing_deg, setup.air_density, setup.frontal_area_m2]);
+  }, [deferredSetup.front_wing_deg, deferredSetup.rear_wing_deg, deferredSetup.air_density, deferredSetup.frontal_area_m2]);
 
   const activeFrame = useMemo(() => evaluateTransientFrame(transientTime, setup), [transientTime, setup]);
 
@@ -188,4 +189,4 @@ const TransientDock: React.FC<TransientDockProps> = ({
   );
 };
 
-export default TransientDock;
+export default memo(TransientDock);

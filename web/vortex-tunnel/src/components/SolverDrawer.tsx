@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { memo, startTransition, useDeferredValue, useMemo, useState } from "react";
 import {
   compareSetupsAB,
   generateTechnicalReportMd,
@@ -31,7 +31,7 @@ export interface SolverDrawerProps {
   components: ComponentBreakdownResult;
   polar: DragPolarResult;
   lapSim: LapSimResult;
-  fiaReport: ExportSetupResult;
+  fiaReport: ExportSetupResult | null;
   selectedCircuit: CircuitId;
   onSelectCircuit: (cid: CircuitId) => void;
   selectedComponent: AeroComponentId | null;
@@ -102,24 +102,35 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
   const [exportPreview, setExportPreview] = useState<"openfoam" | "aeromap" | "fia">("openfoam");
   const [copied, setCopied] = useState(false);
 
+  const deferredSetup = useDeferredValue(setup);
+  const deferredBalMin = useDeferredValue(balMin);
+  const deferredBalMax = useDeferredValue(balMax);
+  const deferredMinRh = useDeferredValue(minRh);
+  const deferredMaxPorp = useDeferredValue(maxPorp);
+
   const abDiff = useMemo(
-    () => compareSetupsAB(baselineA, setup, selectedCircuit),
-    [baselineA, setup, selectedCircuit],
+    () =>
+      !collapsed && activePanel === "compare"
+        ? compareSetupsAB(baselineA, deferredSetup, selectedCircuit)
+        : null,
+    [collapsed, activePanel, baselineA, deferredSetup, selectedCircuit],
   );
 
   const optResult = useMemo(
     () =>
-      optimizeAeroSetup(setup, {
-        circuit_id: selectedCircuit,
-        objective: optObjective,
-        balance_min_pct: balMin,
-        balance_max_pct: balMax,
-        min_ride_height_mm: minRh,
-        max_porpoising_index: maxPorp,
-        min_cl: 2.2,
-        max_cd: 1.5,
-      }),
-    [setup, selectedCircuit, optObjective, balMin, balMax, minRh, maxPorp],
+      !collapsed && activePanel === "optimize"
+        ? optimizeAeroSetup(deferredSetup, {
+            circuit_id: selectedCircuit,
+            objective: optObjective,
+            balance_min_pct: deferredBalMin,
+            balance_max_pct: deferredBalMax,
+            min_ride_height_mm: deferredMinRh,
+            max_porpoising_index: deferredMaxPorp,
+            min_cl: 2.2,
+            max_cd: 1.5,
+          })
+        : null,
+    [collapsed, activePanel, deferredSetup, selectedCircuit, optObjective, deferredBalMin, deferredBalMax, deferredMinRh, deferredMaxPorp],
   );
 
   const selectedCompData = components.components.find((c) => c.component_id === selectedComponent) ?? null;
@@ -409,7 +420,7 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
         )}
 
         {/* ==================== PANEL 2: A/B DIFF & 3-CIRCUIT LAP SIM ==================== */}
-        {activePanel === "compare" && (
+        {activePanel === "compare" && abDiff && (
           <div className="drawer-stack">
             <div className="drawer-card">
               <div className="drawer-card-head">
@@ -499,7 +510,7 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
         )}
 
         {/* ==================== PANEL 3: MULTI-VARIABLE CONSTRAINED OPTIMIZER ==================== */}
-        {activePanel === "optimize" && (
+        {activePanel === "optimize" && optResult && (
           <div className="drawer-stack">
             <div className="drawer-card">
               <div className="drawer-card-head">
@@ -537,9 +548,12 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
                     min={40}
                     max={46}
                     step={0.5}
-                    value={balMin}
-                    onChange={(e) => setBalMin(Math.min(Number(e.target.value), balMax - 0.5))}
-                  />
+                     value={balMin}
+                     onChange={(e) => {
+                       const v = Math.min(Number(e.target.value), balMax - 0.5);
+                       startTransition(() => setBalMin(v));
+                     }}
+                   />
                 </label>
                 <label className="cad-slider">
                   <div className="cad-slider-head">
@@ -552,7 +566,10 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
                     max={50}
                     step={0.5}
                     value={balMax}
-                    onChange={(e) => setBalMax(Math.max(Number(e.target.value), balMin + 0.5))}
+                    onChange={(e) => {
+                      const v = Math.max(Number(e.target.value), balMin + 0.5);
+                      startTransition(() => setBalMax(v));
+                    }}
                   />
                 </label>
                 <label className="cad-slider">
@@ -566,7 +583,10 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
                     max={28}
                     step={0.5}
                     value={minRh}
-                    onChange={(e) => setMinRh(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      startTransition(() => setMinRh(v));
+                    }}
                   />
                 </label>
                 <label className="cad-slider">
@@ -580,7 +600,10 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
                     max={60}
                     step={2}
                     value={maxPorp}
-                    onChange={(e) => setMaxPorp(Number(e.target.value))}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      startTransition(() => setMaxPorp(v));
+                    }}
                   />
                 </label>
               </div>
@@ -759,7 +782,7 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
         )}
 
         {/* ==================== PANEL 5: STANDARDS EXPORT (OpenFOAM, CSV, FIA REPORT) ==================== */}
-        {activePanel === "export" && (
+        {activePanel === "export" && fiaReport && (
           <div className="drawer-stack">
             <div className="drawer-card">
               <div className="drawer-card-head">
@@ -917,4 +940,4 @@ const SolverDrawer: React.FC<SolverDrawerProps> = ({
   );
 };
 
-export default SolverDrawer;
+export default memo(SolverDrawer);

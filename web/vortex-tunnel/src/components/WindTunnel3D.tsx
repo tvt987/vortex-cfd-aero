@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, startTransition, useEffect, useRef, useState } from "react";
 import type {
   AeroComponentId,
   AeroEvaluateResult,
@@ -288,7 +288,10 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
             max={sectionMode === "longitudinal" ? 0.9 : 2.1}
             step={0.05}
             value={sectionPos}
-            onChange={(e) => onChangeSectionPos(Number(e.target.value))}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              startTransition(() => onChangeSectionPos(v));
+            }}
           />
           <button
             type="button"
@@ -396,4 +399,4 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
   );
 };
 
-export default WindTunnel3D;
+export default memo(WindTunnel3D);

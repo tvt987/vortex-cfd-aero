@@ -145,7 +145,7 @@ function buildStack(
  * directional brushed steel belt grain, rubber tire scrub tracks, and metric hash lines.
  */
 export function createRollingRoadBeltPbr(options: PbrGeneratorOptions = {}): PbrTextureStack {
-  const size = options.size ?? 512;
+  const size = options.size ?? 256;
   const seed = options.seed ?? 1201;
   const albedo = new Uint8Array(new ArrayBuffer(size * size * 4));
   const rough = new Uint8Array(new ArrayBuffer(size * size * 4));
@@ -231,7 +231,7 @@ export function createRollingRoadBeltPbr(options: PbrGeneratorOptions = {}): Pbr
  * and crisp motorsport carbon-panel shutlines.
  */
 export function createSatinLiveryPbr(options: PbrGeneratorOptions = {}): PbrTextureStack {
-  const size = options.size ?? 512;
+  const size = options.size ?? 256;
   const seed = options.seed ?? 1307;
   const albedo = new Uint8Array(new ArrayBuffer(size * size * 4));
   const rough = new Uint8Array(new ArrayBuffer(size * size * 4));
@@ -878,8 +878,8 @@ export function createWindTunnelFloorFieldMaterial(): THREE.ShaderMaterial {
 
 export function createWindTunnelPbrBundle(registry: DisposableRegistry) {
   return {
-    rollingRoad: createRollingRoadBeltPbr({ size: 512, repeatX: 3, repeatY: 1, registry }),
-    satinLivery: createSatinLiveryPbr({ size: 512, repeatX: 2, repeatY: 2, registry }),
+    rollingRoad: createRollingRoadBeltPbr({ size: 256, repeatX: 3, repeatY: 1, registry }),
+    satinLivery: createSatinLiveryPbr({ size: 256, repeatX: 2, repeatY: 2, registry }),
     slickTire: createSlickTirePbr({ size: 256, repeatX: 4, repeatY: 2, registry }),
   };
 }

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import {
   AERO_PRESETS,
   BASELINE_SETUP,
@@ -277,4 +277,4 @@ const AeroTreeRail: React.FC<AeroTreeRailProps> = ({
   );
 };
 
-export default AeroTreeRail;
+export default memo(AeroTreeRail);

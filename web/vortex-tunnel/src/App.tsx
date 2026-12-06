@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import React, { Suspense, lazy, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   BASELINE_SETUP,
   computeComponentBreakdown,
@@ -114,41 +114,52 @@ const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const deferredSetup = useDeferredValue(setup);
+
   const aero = useMemo(() => evaluateAero(setup), [setup]);
-  const components = useMemo(() => computeComponentBreakdown(setup), [setup]);
-  const polar = useMemo(() => computeDragPolar(setup), [setup]);
-  const lapSim = useMemo(() => runLapSim(setup, selectedCircuit), [setup, selectedCircuit]);
+  const components = useMemo(() => computeComponentBreakdown(deferredSetup), [deferredSetup]);
+  const polar = useMemo(() => computeDragPolar(deferredSetup), [deferredSetup]);
+  const lapSim = useMemo(() => runLapSim(deferredSetup, selectedCircuit), [deferredSetup, selectedCircuit]);
   const pitotData = useMemo(
-    () => samplePitotRake(setup, pitotPos[0], pitotPos[1], pitotPos[2]),
-    [setup, pitotPos],
+    () => samplePitotRake(deferredSetup, pitotPos[0], pitotPos[1], pitotPos[2]),
+    [deferredSetup, pitotPos],
   );
   const fiaReport = useMemo(
-    () => exportFiaSetup(setup, selectedCircuit, teamName || "Vortex Works Aero Division", sessionLabel || "FP2", notes),
-    [setup, selectedCircuit, teamName, sessionLabel, notes],
+    () =>
+      !rightCollapsed && activePanel === "export"
+        ? exportFiaSetup(deferredSetup, selectedCircuit, teamName || "Vortex Works Aero Division", sessionLabel || "FP2", notes)
+        : null,
+    [rightCollapsed, activePanel, deferredSetup, selectedCircuit, teamName, sessionLabel, notes],
   );
 
-  const updateField = <K extends keyof AeroSetup>(key: K, value: AeroSetup[K]) => {
+  const updateField = useCallback(<K extends keyof AeroSetup>(key: K, value: AeroSetup[K]) => {
     setTransientPlaying(false);
-    setSetup((prev) => ({ ...prev, [key]: value }));
-  };
+    startTransition(() => {
+      setSetup((prev) => ({ ...prev, [key]: value }));
+    });
+  }, []);
 
-  const handleScrubTransient = (tSec: number) => {
+  const handleScrubTransient = useCallback((tSec: number) => {
     setTransientPlaying(false);
     setTransientTime(tSec);
-    setSetup((cur) => evaluateTransientFrame(tSec, cur).setup);
-  };
+    startTransition(() => {
+      setSetup((cur) => evaluateTransientFrame(tSec, cur).setup);
+    });
+  }, []);
 
-  const handleApplyRecommended = (summary: CircuitSummary) => {
+  const handleApplyRecommended = useCallback((summary: CircuitSummary) => {
     setTransientPlaying(false);
-    setSetup((prev) => ({
-      ...prev,
-      front_wing_deg: summary.recommended_front_wing_deg,
-      rear_wing_deg: summary.recommended_rear_wing_deg,
-      ride_height_mm: summary.recommended_ride_height_mm,
-      rake_deg: summary.recommended_rake_deg,
-      drs_open: summary.circuit_id === "monza",
-    }));
-  };
+    startTransition(() => {
+      setSetup((prev) => ({
+        ...prev,
+        front_wing_deg: summary.recommended_front_wing_deg,
+        rear_wing_deg: summary.recommended_rear_wing_deg,
+        ride_height_mm: summary.recommended_ride_height_mm,
+        rake_deg: summary.recommended_rake_deg,
+        drs_open: summary.circuit_id === "monza",
+      }));
+    });
+  }, []);
 
   const handleSelectComponent = (cid: AeroComponentId | null) => {
     setSelectedComponent(cid);
@@ -279,8 +290,10 @@ const App: React.FC = () => {
             onUpdateField={updateField}
             onApplyPreset={(presetSetup, cid) => {
               setTransientPlaying(false);
-              setSetup(presetSetup);
-              setSelectedCircuit(cid);
+              startTransition(() => {
+                setSetup(presetSetup);
+                setSelectedCircuit(cid);
+              });
             }}
             onResetBaseline={() => {
               setTransientPlaying(false);
