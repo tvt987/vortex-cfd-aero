@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
 import { PROJECT_DOCS, parseMarkdownBlocks } from "../ProjectDocsDrawer";
+import rootOverviewDoc from "../../../../../docs/01-project-overview.md?raw";
+import rootUserGuideDoc from "../../../../../docs/02-user-guide.md?raw";
+import rootTechArchDoc from "../../../../../docs/03-tech-architecture.md?raw";
+import rootSkillsDoc from "../../../../../docs/04-engineering-skills.md?raw";
 
 const EMOJI_OR_DINGBAT_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
 const RAW_HTML_INJECTION_RE = /<\s*(script|iframe|object|embed|style|img|svg)\b|on(?:error|load|click)\s*=|javascript:/i;
@@ -12,6 +14,17 @@ const EXPECTED_FILENAMES = [
   "03-tech-architecture.md",
   "04-engineering-skills.md",
 ] as const;
+
+const ROOT_MIRROR_DOCS = [
+  rootOverviewDoc,
+  rootUserGuideDoc,
+  rootTechArchDoc,
+  rootSkillsDoc,
+] as const;
+
+function normalizeLf(text: string): string {
+  return text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+}
 
 describe("Wave 18 Interactive Project Docs Dossier (vortex-cfd-aero)", () => {
   it("loads all 4 standalone markdown documents non-empty with valid metadata", () => {
@@ -26,15 +39,12 @@ describe("Wave 18 Interactive Project Docs Dossier (vortex-cfd-aero)", () => {
   });
 
   it("mirrors all 4 docs identically between web/vortex-tunnel/docs/ and repo-root docs/", () => {
-    const webDocsDir = path.resolve(__dirname, "../../../docs");
-    const rootDocsDir = path.resolve(__dirname, "../../../../../docs");
-
-    for (const filename of EXPECTED_FILENAMES) {
-      const webContent = fs.readFileSync(path.join(webDocsDir, filename), "utf-8").replace(/\r\n/g, "\n");
-      const rootContent = fs.readFileSync(path.join(rootDocsDir, filename), "utf-8").replace(/\r\n/g, "\n");
+    PROJECT_DOCS.forEach((doc, idx) => {
+      const webContent = normalizeLf(doc.content);
+      const rootContent = normalizeLf(ROOT_MIRROR_DOCS[idx]);
       expect(webContent.length).toBeGreaterThan(1500);
       expect(rootContent).toBe(webContent);
-    }
+    });
   });
 
   it("contains zero forbidden UI emojis/dingbats and zero raw HTML injection tags", () => {
