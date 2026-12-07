@@ -180,10 +180,10 @@ describe("Wave 19A+C Zero-Lag Hardening, Guided Tour & Procedural Foley", () => 
 
   it("interpolates the 4-landmark Cinematic Guided Camera Tour smoothly inside tunnel walls", () => {
     expect(GUIDED_TOUR_STOPS.map((s) => s.id)).toEqual([
+      "pitot_gantry",
+      "piv_diffuser_sheet",
+      "front_wing_ground_effect",
       "wind_tunnel",
-      "aerodynamicist",
-      "smoke_rake",
-      "rear_diffuser",
     ]);
 
     for (const stop of GUIDED_TOUR_STOPS) {
@@ -191,6 +191,8 @@ describe("Wave 19A+C Zero-Lag Hardening, Guided Tour & Procedural Foley", () => 
       expect(stop.labelVi.trim().length).toBeGreaterThan(0);
       expect(EMOJI_RE.test(stop.labelEn)).toBe(false);
       expect(EMOJI_RE.test(stop.labelVi)).toBe(false);
+      expect(/aerodynamicist|engineer|kỹ sư/i.test(stop.labelEn)).toBe(false);
+      expect(/aerodynamicist|engineer|kỹ sư/i.test(stop.labelVi)).toBe(false);
     }
 
     // Inactive tour must not advance

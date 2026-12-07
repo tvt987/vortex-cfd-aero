@@ -47,10 +47,10 @@ vortex-cfd-aero/
 │   │   ├── engines/
 │   │   │   ├── windTunnel3dEngine.ts   # Persistent Three.js wind-tunnel scene & pointer raycasting
 │   │   │   ├── formulaCarBuilder.ts    # Watertight super-ellipse lofter (>= 18,000 tris, 6 assemblies)
-│   │   │   └── tunnelActivityDirector.ts # Pure TS 4-phase choreography & engineer kinematics state machine
+│   │   │   └── tunnelActivityDirector.ts # Pure TS 4-phase choreography & robotic gantry kinematics state machine
 │   │   ├── graphics/
 │   │   │   ├── studioStageRuntime.ts   # v2 Anti-Lag WebGL runtime (3-tier GPU, fenceSync, pause hook)
-│   │   │   ├── livingTunnelActors.ts   # Observation gallery, Chief Engineer, smoke rake, hydraulic sting, PIV/Mach
+│   │   │   ├── livingTunnelActors.ts   # Overhead 5-Hole Pitot-Rake Gantry, Laser-PIV + Stereo Rig, 9-Nozzle Smoke Comb, AoA Sting
 │   │   │   ├── vortexCfdShaders.ts     # 4 core CFD GLSL shaders + 3 procedural PBR stacks
 │   │   │   ├── proceduralPbrFoundry.ts # Periodic fBM/Worley/Sobel PBR generator + DisposableRegistry
 │   │   │   ├── proceduralPmrem.ts      # Pre-baked ObsidianLabPMREM / AtelierSoftboxPMREM IBL
@@ -71,7 +71,7 @@ vortex-cfd-aero/
 
 ### 100% Procedural Assets (Zero External Texture Requests)
 - **Procedural PBR Foundry (`proceduralPbrFoundry.ts` + `vortexCfdShaders.ts`)**: Tổng hợp `256x256` tileable `DataTexture` stacks (Albedo, Sobel Normal, Roughness, Metalness) với periodic value noise/fBM cho: `twillCarbon`, `forgedCarbon`, `brushedTitanium`, `acousticWalls`, `rollingRoad`, `satinLivery`, và `slickTire`, giúp tốc độ khởi động T=0 nhanh gấp 4 lần so với nạp ảnh ngoài.
-- **Procedural OLED Screens (`livingTunnelActors.ts`)**: Hai màn hình trong phòng quan sát (`LIFT / DRAG POLAR | MACH 0.84` và `PIV LASER VELOCIMETRY | AOA MAP`) vẽ trực tiếp qua `CanvasTexture` `512x320` không dùng bất kỳ URL ảnh bên ngoài nào.
+- **Robotic Wind-Tunnel Instrumentation (`livingTunnelActors.ts`)**: Hệ thống 5-Hole Pitot-Static Aero-Rake Robotic Gantry (2-DOF analytic IK, 15 đầu cảm biến áp suất), cụm Automated 532nm Laser-PIV Emitter + Stereo-PIV Wall Camera Array, và giàn phun khói 9 vòi CNC anodized-orange dựng hoàn toàn theo thủ tục không dùng bất kỳ file `.glb` hay URL ảnh ngoài nào.
 - **Sculpted 2026 Formula Car (`formulaCarBuilder.ts`)**: Dựng thân vỏ kín nước bằng bộ loft đa tiết diện super-ellipse (`buildLoftedFuselage`), tách riêng 6 cụm chọn raycast (`front_wing`, `sidepods`, `venturi_floor`, `diffuser`, `rear_wing`, `wheels`) kèm khớp xoay cánh trước, khớp bản lề DRS sau và lưới phủ `SurfaceCpHeatmapGLSL`.
 
 ### 8 Custom GLSL Shaders Tích Hợp Trực Tiếp Trong Scene
@@ -82,9 +82,10 @@ vortex-cfd-aero/
 | 3 | `AeroSectionSliceGLSL` (`vortexCfdShaders.ts`) | Mặt cắt trường vận tốc `Y-X` / `Y-Z` giải tích thời gian thực xuyên qua cổ Venturi, hốc gió và vùng xoáy đuôi kèm khung laser. |
 | 4 | `WindTunnelFloorFieldGLSL` (`vortexCfdShaders.ts`) | Vết áp suất hút 2 kênh Venturi xoay đồng bộ theo góc `Yaw` của xe + lưới hiệu chuẩn PIV trên băng tải cuộn. |
 | 5 | `VolumetricFieldGLSL` (`glslShaderLibrary.ts`) | Vòng trường vận tốc Fresnel tại miệng thu gió quạt tuabin 12 cánh (`x = -8.05`). |
-| 6 | `smoke-rake-plumes` (`livingTunnelActors.ts`) | 7 dải khói xuất phát đúng đầu 7 vòi phun titan, nâng theo `uAoAPitch`, xoáy đuôi trong pha High-AoA và lóe sáng lục bảo đúng giao điểm `uPivLaserX` của tia laser PIV. |
-| 7 | `piv-laser-sheet` (`livingTunnelActors.ts`) | Màn quạt laser **532nm** mở rộng từ đầu phát trần xuống sàn băng tải với hiệu ứng lấp lánh hạt dòng khí (seeded particle scintillation). |
+| 6 | `smoke-rake-plumes` (`livingTunnelActors.ts`) | 9 dải khói xuất phát đúng đầu 9 vòi phun titan, nâng theo `uRakeLiftY` + `uAoAPitch`, xoáy đuôi trong pha Pitot-Rake Traverse và lóe sáng lục bảo đúng giao điểm `uPivLaserX` của tia laser PIV. |
+| 7 | `piv-laser-sheet` (`livingTunnelActors.ts`) | Màn quạt laser **532nm** mở rộng từ đầu phát trần xuống sàn băng tải với dải tán xạ xoáy khuếch tán và hiệu ứng lấp lánh hạt dòng khí. |
 | 8 | `mach-shock-cone` (`livingTunnelActors.ts`) | Nón áp suất Mach Fresnel xung quanh xe chuyển sắc từ cyan-amber sang lục bảo khi khóa chứng nhận pha `PH-04`. |
+| 9 | `pitot-wake-matrix` (`livingTunnelActors.ts`) | Mạng lưới áp suất trực tiếp 5x3 bên trong giàn Pitot 5 lỗ gắn trần, chuyển màu xanh ngọc -> vàng kim theo độ nhiễu loạn vùng xoáy. |
 
 ---
 
@@ -93,7 +94,7 @@ vortex-cfd-aero/
 Toàn bộ vòng đời WebGL2 được điều phối bởi **`StudioStageRuntime` (`src/graphics/studioStageRuntime.ts`)**:
 
 1. **Tuyệt Đối `0 PointLights` Trên Toàn Scene**:
-   - Cảnh chỉ dùng 1 `HemisphereLight` + 3 `DirectionalLight` (`keyLight`, `fillLight`, `rimLight`) kết hợp bản đồ môi trường pre-baked `ObsidianLabPMREM` và vật liệu phát sáng emissive/unlit cho LED phòng quan sát, vòi phun khói, cổ áp suất thủy lực và vòng xoáy — loại bỏ hoàn toàn chi phí fragment shading đa nguồn sáng điểm và đã được khẳng định bằng unit test tự động (`expect(pointLightCount).toBe(0)`).
+   - Cảnh chỉ dùng 1 `HemisphereLight` + 3 `DirectionalLight` (`keyLight`, `fillLight`, `rimLight`) kết hợp bản đồ môi trường pre-baked `ObsidianLabPMREM` và vật liệu phát sáng emissive/unlit cho đầu cảm biến Pitot 5 lỗ, vòi phun khói, cụm quang học Laser-PIV, cổ áp suất thủy lực và vòng xoáy — loại bỏ hoàn toàn chi phí fragment shading đa nguồn sáng điểm và đã được khẳng định bằng unit test tự động (`expect(pointLightCount).toBe(0)`).
 2. **Tự Động Phân Tầng 3 Hạng GPU (`detectRenderTier`)**:
    - **Discrete GPU (`high-gpu`)**: `maxDpr = 1.5`, `shadowMapSize = 1024` (`PCFSoftShadowMap`), bật selective half-res (`0.5x`) `UnrealBloomPass`.
    - **Integrated Laptop GPU (Intel Iris/UHD, AMD Radeon)**: `maxDpr = 1.25`, `shadowMapSize = 1024`, tắt bloom để giữ mượt 60 FPS liên tục và hạ dần DPR linh hoạt (`1.0 -> 0.85 -> 0.72`) nếu khung hình chậm.

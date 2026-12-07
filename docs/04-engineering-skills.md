@@ -31,7 +31,7 @@
 | Kỹ Năng / Competency | Bằng Chứng Thực Thi Trong Mã Nguồn | Giá Trị Thực Tiễn |
 | --- | --- | --- |
 | **Custom GLSL Vertex & Fragment Shaders** | Tự viết **8 custom GLSL shaders** (`CfdStreamlineRibbonGLSL`, `SurfaceCpHeatmapGLSL`, `AeroSectionSliceGLSL`, `WindTunnelFloorFieldGLSL`, `VolumetricFieldGLSL`, `smoke-rake-plumes`, `piv-laser-sheet`, `mach-shock-cone`). | Mô phỏng trực quan hóa khoa học chuẩn Ansys/Star-CCM+ và hiệu ứng tương tác tán xạ laser PIV 532nm ngay trên GPU trình duyệt. |
-| **Procedural Geometry & Watertight Lofting** | `buildLoftedFuselage` tạo lưới xe Formula 2026 `>= 18,000` tam giác chuẩn pháp tuyến hướng ngoài; `buildMergedCfdStreamlineRibbons` gộp 44 dải dòng khí (cặp dải vuông góc 3D) thành 1 draw call duy nhất; `buildChiefAeroEngineer` điêu khắc nhân vật 3D có khớp chuyển động. | Đạt thẩm mỹ kỹ thuật cao mà không cần tải file `.glb` nặng hàng chục MB. |
+| **Procedural Geometry & Watertight Lofting** | `buildLoftedFuselage` tạo lưới xe Formula 2026 `>= 18,000` tam giác chuẩn pháp tuyến hướng ngoài; `buildMergedCfdStreamlineRibbons` gộp 44 dải dòng khí thành 1 draw call; `buildLivingTunnelActors` dựng giàn robot Pitot 5 lỗ 2-DOF IK, cụm Laser-PIV 532nm + camera Stereo và giàn phun khói 9 tia. | Đạt thẩm mỹ kỹ thuật F1 chuẩn xác mà không cần tải file `.glb` nặng hàng chục MB. |
 | **Procedural PBR & PMREM IBL Pipeline** | Tự sinh bản đồ Albedo / Sobel Normal / Roughness / Metalness bằng periodic fBM + Worley noise (`proceduralPbrFoundry.ts`) và ánh sáng môi trường `ObsidianLabPMREM` (tái sử dụng 0ms khi đổi chế độ `Studio` <-> `Daylight`). | Loại bỏ hoàn toàn độ trễ tải texture và đạt tuân thủ tuyệt đối OWASP Strict CSP. |
 
 ---

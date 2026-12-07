@@ -19,7 +19,7 @@ import { AlertTriangleIcon, DocsLauncherIcon, GlobeIcon, WindStreamIcon } from "
 import { resolveStudioShortcut } from "./utils/studioMotion";
 import type { CameraMode, SectionSliceMode, TunnelLightingMode } from "./engines/windTunnel3dEngine";
 import type { TunnelActivityPhaseId } from "./engines/tunnelActivityDirector";
-import type { GuidedTourStopId } from "./engines/tunnelCameraTour";
+import { getTourStopActivityPhase, type GuidedTourStopId } from "./engines/tunnelCameraTour";
 import type { CfdAudioFoleyHandle } from "./engines/cfdAudioFoley";
 import type { DrawerPanelId } from "./components/SolverDrawer";
 
@@ -52,7 +52,7 @@ const App: React.FC = () => {
   const [activityPhase, setActivityPhase] = useState<TunnelActivityPhaseId>("laminar_smoke");
   const [activityAutoCycle, setActivityAutoCycle] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
-  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("wind_tunnel");
+  const [tourStopId, setTourStopId] = useState<GuidedTourStopId>("pitot_gantry");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [docsOpen, setDocsOpen] = useState<boolean>(false);
   const foleyRef = useRef<CfdAudioFoleyHandle | null>(null);
@@ -219,11 +219,17 @@ const App: React.FC = () => {
     setTourActive((prev) => {
       const next = !prev;
       if (next) {
-        setTourStopId("wind_tunnel");
+        setTourStopId("pitot_gantry");
+        setActivityPhase(getTourStopActivityPhase("pitot_gantry"));
       }
       foleyRef.current?.playFeedbackChime("tour");
       return next;
     });
+  }, []);
+
+  const handleSyncTourStop = useCallback((stop: GuidedTourStopId) => {
+    setTourStopId(stop);
+    setActivityPhase(getTourStopActivityPhase(stop));
   }, []);
 
   const handleChangeCameraMode = useCallback((mode: CameraMode) => {
@@ -523,7 +529,7 @@ const App: React.FC = () => {
               tourActive={tourActive}
               tourStopId={tourStopId}
               onToggleTour={handleToggleTour}
-              onSyncTourStop={setTourStopId}
+              onSyncTourStop={handleSyncTourStop}
               onCancelTour={() => setTourActive(false)}
               soundEnabled={soundEnabled}
               onToggleSound={handleToggleSound}

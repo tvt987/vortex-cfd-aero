@@ -183,10 +183,10 @@ export interface TranslationDict {
   tourOffPill: string;
   tourOnPill: string;
   tourAriaLabel: string;
+  tourStopPitotGantry: string;
+  tourStopPivDiffuser: string;
+  tourStopFrontWing: string;
   tourStopWindTunnel: string;
-  tourStopAerodynamicist: string;
-  tourStopSmokeRake: string;
-  tourStopRearDiffuser: string;
 }
 
 export const TRANSLATIONS: Record<Lang, TranslationDict> = {
@@ -361,20 +361,20 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     apiTwinBadge: "DETERMINISTIC TWIN",
     seqBarTitle: "TEST SEQUENCE",
     seqAutoCycle: "AUTO",
-    seqPhaseLaminar: "Laminar Smoke",
-    seqPhaseAoa: "High-AoA Sweep",
-    seqPhasePiv: "PIV Laser Scan",
-    seqPhaseMach: "Mach Validation",
+    seqPhaseLaminar: "Front-Wing Ground-Effect",
+    seqPhaseAoa: "Pitot-Rake Traverse",
+    seqPhasePiv: "Laser-PIV Diffuser",
+    seqPhaseMach: "Full Wind Tunnel",
     soundOffPill: "SOUND: OFF",
     soundOnPill: "SOUND: ON",
     soundAriaLabel: "Toggle procedural wind-tunnel audio foley",
     tourOffPill: "TOUR",
     tourOnPill: "TOUR: ON",
     tourAriaLabel: "Toggle cinematic guided wind-tunnel camera tour",
-    tourStopWindTunnel: "Wind Tunnel",
-    tourStopAerodynamicist: "CFD Aerodynamicist",
-    tourStopSmokeRake: "Smoke Rake",
-    tourStopRearDiffuser: "Rear Diffuser",
+    tourStopPitotGantry: "Pitot-Rake Gantry",
+    tourStopPivDiffuser: "Laser-PIV Diffuser",
+    tourStopFrontWing: "Front-Wing Ground-Effect",
+    tourStopWindTunnel: "Full Wind Tunnel",
   },
   vi: {
     brandTitle: "VORTEX CFD AERO",
@@ -547,19 +547,19 @@ export const TRANSLATIONS: Record<Lang, TranslationDict> = {
     apiTwinBadge: "DETERMINISTIC TWIN",
     seqBarTitle: "CHUỖI THỬ NGHIỆM",
     seqAutoCycle: "TỰ ĐỘNG",
-    seqPhaseLaminar: "Phun Khói Tầng",
-    seqPhaseAoa: "Nâng Góc Tấn AoA",
-    seqPhasePiv: "Quét Laser PIV",
-    seqPhaseMach: "Chốt Hồ Sơ Khí Động",
+    seqPhaseLaminar: "Hiệu Ứng Cánh Trước",
+    seqPhaseAoa: "Quét Giàn Pitot",
+    seqPhasePiv: "Laser PIV Khuếch Tán",
+    seqPhaseMach: "Toàn Hầm Gió CFD",
     soundOffPill: "ÂM: TẮT",
     soundOnPill: "ÂM: BẬT",
     soundAriaLabel: "Bật hoặc tắt âm thanh mô phỏng hầm gió",
     tourOffPill: "TOUR",
     tourOnPill: "TOUR: BẬT",
     tourAriaLabel: "Bật hoặc tắt chế độ tham quan camera điện ảnh",
-    tourStopWindTunnel: "Hầm Gió 3D",
-    tourStopAerodynamicist: "Kỹ Sư Khí Động",
-    tourStopSmokeRake: "Giàn Phun Khói",
-    tourStopRearDiffuser: "Khuếch Tán Sau",
+    tourStopPitotGantry: "Giàn Robot Pitot",
+    tourStopPivDiffuser: "Laser PIV Khuếch Tán",
+    tourStopFrontWing: "Hiệu Ứng Cánh Trước",
+    tourStopWindTunnel: "Toàn Hầm Gió",
   },
 };

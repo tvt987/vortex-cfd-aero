@@ -244,12 +244,12 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
   const getComponentById = (id: string) => components.components.find((c) => c.component_id === id);
 
   const activeTourStopLabel =
-    tourStopId === "aerodynamicist"
-      ? t.tourStopAerodynamicist
-      : tourStopId === "smoke_rake"
-        ? t.tourStopSmokeRake
-        : tourStopId === "rear_diffuser"
-          ? t.tourStopRearDiffuser
+    tourStopId === "pitot_gantry"
+      ? t.tourStopPitotGantry
+      : tourStopId === "piv_diffuser_sheet"
+        ? t.tourStopPivDiffuser
+        : tourStopId === "front_wing_ground_effect"
+          ? t.tourStopFrontWing
           : t.tourStopWindTunnel;
 
   return (
@@ -479,12 +479,14 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
             {TUNNEL_ACTIVITY_PHASES.map((phaseDesc) => {
               const active = activityPhase === phaseDesc.id;
               const label = lang === "vi" ? phaseDesc.labelVi : phaseDesc.labelEn;
+              const caption = lang === "vi" ? phaseDesc.captionVi : phaseDesc.captionEn;
               return (
                 <button
                   key={phaseDesc.id}
                   type="button"
                   className={`vp-seq-btn ${active ? `vp-seq-active vp-seq-${phaseDesc.id}` : ""}`}
                   aria-pressed={active}
+                  title={caption}
                   onClick={() => onSelectActivityPhase(phaseDesc.id)}
                   data-testid={`seq-phase-${phaseDesc.id}`}
                 >

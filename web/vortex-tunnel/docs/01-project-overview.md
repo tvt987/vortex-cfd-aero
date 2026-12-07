@@ -1,7 +1,7 @@
 # 01 — Tổng Quan Dự Án / Project Overview: Vortex CFD Aero v4.0
 
 > **Archetype A2 Motorsport Rolling-Road Wind Tunnel & Active-Aero CAE Studio**
-> Full-Stack Deterministic Aerodynamic Physics Engine (Python 3.12 FastAPI + TypeScript 1:1 Twin) + Real-Time Three.js WebGL2 Wind-Tunnel Simulation + Wave 18 Living World Actors.
+> Full-Stack Deterministic Aerodynamic Physics Engine (Python 3.12 FastAPI + TypeScript 1:1 Twin) + Real-Time Three.js WebGL2 Wind-Tunnel Simulation + Articulated F1 Wind-Tunnel Robotics.
 
 ---
 
@@ -42,14 +42,14 @@ Vortex CFD Aero v4.0 bridges the gap between heavyweight batch RANS solvers and 
 
 ---
 
-## 3. Thế Giới Sống Động 3D (Wave 18 Living World Actors)
+## 3. Hệ Thống Thiết Bị Robot Hầm Gió 3D (Wave 21A F1 Wind-Tunnel Instrumentation)
 
-Thay vì một mô hình tĩnh đặt trong không gian trống, hầm gió Vortex CFD Aero v4.0 vận hành như một phòng thử nghiệm sống động thông qua bộ điều phối 4 pha (`tunnelActivityDirector.ts`) và các chủ thể 3D (`livingTunnelActors.ts`):
+Thay vì một mô hình tĩnh đặt trong không gian trống, hầm gió Vortex CFD Aero v4.0 vận hành như một phòng thử nghiệm F1 thực thụ thông qua bộ điều phối 4 pha (`tunnelActivityDirector.ts`) và các tổ hợp robot đo lường khí động học 3D (`livingTunnelActors.ts`):
 
-- **Phòng Quan Sát Chiếu Sáng & Kỹ Sư Trưởng Khí Động Học (Observation Gallery & Chief Aerodynamics Engineer)**: Đặt tại khoang quan sát kính khói trục `-Z` với hai màn hình OLED đồ họa quy trình (`LIFT / DRAG POLAR` và `PIV LASER VELOCIMETRY`), kỹ sư 3D có nhịp thở tự nhiên, chớp mắt mỗi `3.8s`, đeo tai nghe hàng không có đèn LED đồng bộ màu pha thử nghiệm và thực hiện 4 tư thế tương tác (`observe`, `gesture_alert`, `operate_console`, `sign_off`).
-- **Giàn Phun Khói Titan 7 Tia (Articulated Titanium Smoke-Rake Injector)**: Thanh ray ngang gắn sàn, trụ khí động tiết diện cánh và 7 vòi phun phát quang phóng 7 dải khói GLSL có độ nâng theo góc tấn AoA và xoáy đuôi xoắn ốc.
-- **Trục Thủy Lực Nâng Góc Tấn AoA (Hydraulic AoA Sting Actuator)**: Bệ neo thủy lực phía sau cùng cặp xi-lanh mạ crôm kéo dài dưới gầm xe, nâng mũi xe lên `+0.135 rad` (cao `+0.30 m`) đồng bộ hoàn toàn với độ xoáy cảnh báo đầu cánh.
-- **Hệ Thống Quét Laser PIV 532nm & Nón Xung Mach (PIV Laser Sheet & Mach Shock Cone)**: Màn tia laser lục bảo quét dọc trục hầm gió từ mũi (`+2.05 m`) tới vùng khuếch tán (`-2.75 m`), tạo vệt tán xạ sáng chính xác tại giao điểm với từng dải khói, kết thúc bằng nón áp suất Mach và hào quang chốt hồ sơ khí động học.
+- **Cánh Tay Robot Giàn Pitot 5 Lỗ Gắn Trần (Articulated Overhead 5-Hole Pitot-Static Aero-Rake Robotic Gantry)**: Hệ thống ray trượt carbon-titan gắn trần, xe trượt servo anodized-orange, cánh tay robot carbon 2 bậc tự do giải động học ngược (2-DOF IK) và lưới 15 đầu dò Pitot 5 lỗ phát quang xanh ngọc/vàng kim quét sau cánh trước và vùng xoáy cánh sau đồng bộ hoàn toàn với pha thử nghiệm.
+- **Giàn Phun Khói 9 Vòi Tự Động (Motorized 9-Nozzle Smoke-Streamline Rake)**: Trụ khí động tiết diện cánh có vòng nâng CNC anodized-orange điều chỉnh cao độ theo pha và 9 vòi phun phát quang phóng 9 dải khói GLSL có độ nâng theo góc tấn AoA và xoáy đuôi xoắn ốc.
+- **Hệ Thống Quét Laser-PIV 532nm & Cụm Camera Stereo Gắn Vách (Automated Laser-PIV Optical Sheet Emitter & Stereo-PIV Optics)**: Đầu phát laser Nd:YAG 532nm trượt dọc trần chiếu màn quạt lục bảo quét qua xoáy bộ khuếch tán sau và cánh DRS, tạo vệt tán xạ sáng chính xác tại giao điểm với từng dải khói và được cặp camera quang học tốc độ cao gắn vách bám mục tiêu thời gian thực.
+- **Trục Thủy Lực Nâng Góc Tấn AoA & Nón Xung Mach (Hydraulic AoA Sting Actuator & Mach Contour)**: Bệ neo thủy lực phía sau cùng cặp xi-lanh mạ crôm kéo dài dưới gầm xe nâng mũi xe lên `+0.132 rad` (`+0.28 m`), kết thúc bằng nón áp suất Mach và hào quang chốt hồ sơ toàn hầm gió.
 
 ---
 

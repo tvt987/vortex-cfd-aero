@@ -78,7 +78,7 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: Record<CameraMode, CameraPreset> = {
-  iso: { theta: 0.76, phi: 1.21, radius: 7.35, target: [-0.20, 0.56, -0.14] },
+  iso: { theta: 0.74, phi: 1.21, radius: 7.42, target: [-0.24, 0.74, -0.22] },
   diffuser: { theta: 2.54, phi: 1.36, radius: 4.85, target: [-1.15, 0.42, 0.0] },
   side: { theta: Math.PI / 2, phi: 1.44, radius: 6.10, target: [0.02, 0.52, 0.0] },
   top: { theta: 0.05, phi: 0.24, radius: 6.85, target: [-0.15, 0.36, -0.25] },
@@ -685,8 +685,9 @@ export class WindTunnel3DEngine {
     this.scene.add(this.car.carRoot);
 
     // ========================================================================
-    // WAVE 18 LIVING WORLD ACTORS (OBSERVATION GALLERY, CHIEF AERO ENGINEER,
-    // TITANIUM SMOKE-RAKE, HYDRAULIC AoA STING, PIV LASER & MACH/VORTEX HALOS)
+    // WAVE 21A CONTEXT-AUTHENTIC F1 WIND-TUNNEL ROBOTIC INSTRUMENTATION
+    // (OVERHEAD 5-HOLE PITOT-RAKE GANTRY, 532nm LASER-PIV SHEET + STEREO RIG,
+    // MOTORIZED 9-NOZZLE SMOKE-STREAMLINE RAKE & HYDRAULIC AoA STING)
     // ========================================================================
     this.livingActors = buildLivingTunnelActors(
       {
@@ -980,7 +981,7 @@ export class WindTunnel3DEngine {
     this.car.carRoot.rotation.z = choreo.stingPitchRad;
     this.car.carRoot.rotation.y = (setup.yaw_deg * Math.PI) / 180;
 
-    // 2b. Update Living World Actors (Chief Aero Engineer, Smoke-Rake, Hydraulic Sting, PIV Laser, Mach/Vortex Halos)
+    // 2b. Update Robotic Wind-Tunnel Instrumentation (Pitot-Rake Gantry, Laser-PIV + Stereo Optics, Smoke-Rake, AoA Sting)
     this.livingActors.update(
       choreo,
       animDt,

@@ -15,9 +15,10 @@ import {
 } from "./tunnelActivityDirector";
 
 const EMOJI_RE = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+const FORBIDDEN_HUMAN_RE = /engineer|aerodynamicist|human|person|gallery|kỹ sư|ky su/i;
 
-describe("Wave 18 Wind Tunnel Activity Director", () => {
-  it("defines 4 distinct bilingual phases with zero emojis", () => {
+describe("Wave 21A Context-Authentic F1 Wind-Tunnel Activity Director & Robotics", () => {
+  it("defines 4 distinct bilingual phases with zero emojis and zero human-actor references", () => {
     expect(TUNNEL_ACTIVITY_PHASES).toHaveLength(4);
     const ids = TUNNEL_ACTIVITY_PHASES.map((p) => p.id);
     expect(ids).toEqual([
@@ -36,6 +37,10 @@ describe("Wave 18 Wind Tunnel Activity Director", () => {
       expect(EMOJI_RE.test(p.labelVi)).toBe(false);
       expect(EMOJI_RE.test(p.captionEn)).toBe(false);
       expect(EMOJI_RE.test(p.captionVi)).toBe(false);
+      expect(FORBIDDEN_HUMAN_RE.test(p.labelEn)).toBe(false);
+      expect(FORBIDDEN_HUMAN_RE.test(p.labelVi)).toBe(false);
+      expect(FORBIDDEN_HUMAN_RE.test(p.captionEn)).toBe(false);
+      expect(FORBIDDEN_HUMAN_RE.test(p.captionVi)).toBe(false);
     }
   });
 
@@ -80,41 +85,52 @@ describe("Wave 18 Wind Tunnel Activity Director", () => {
     expect(st.previousPhase).toBe("laminar_smoke");
   });
 
-  it("evaluates physically coherent choreography kinematics for every phase", () => {
-    // Phase 1: Laminar Smoke -> neutral sting, high laminar smoke, zero PIV laser
+  it("evaluates physically coherent robotic gantry & Laser-PIV kinematics with strict car-clearance safety", () => {
+    // Phase 1: Front-Wing Ground-Effect -> neutral sting, Pitot gantry behind front wing strictly outboard
     const f1 = evaluateTunnelChoreography(createInitialTunnelDirectorState("laminar_smoke", false));
-    expect(f1.smokeIntensity).toBeGreaterThanOrEqual(0.9);
+    expect(f1.smokeIntensity).toBeGreaterThanOrEqual(1.0);
     expect(f1.stingPitchRad).toBeCloseTo(0, 4);
-    expect(f1.pivLaserIntensity).toBe(0);
+    expect(f1.pitotGantryX).toBeGreaterThan(0.3);
+    expect(f1.pitotGantryHeadZ).toBeLessThanOrEqual(-1.2);
+    expect(f1.pivLaserIntensity).toBeGreaterThan(0.2);
 
-    // Phase 2: High-AoA Sweep -> hydraulic sting lifts & pitches nose-up, vortex rings at peak
+    // Phase 2: Pitot-Rake Traverse -> gantry sweeps behind rear wing, hydraulic sting lifts & pitches nose-up
     let st2 = selectTunnelPhase(createInitialTunnelDirectorState("laminar_smoke", false), "high_aoa_sweep");
-    for (let i = 0; i < 30; i++) st2 = advanceTunnelDirector(st2, 0.05);
+    for (let i = 0; i < 30; i++) {
+      st2 = advanceTunnelDirector(st2, 0.05);
+      const midFrame = evaluateTunnelChoreography(st2);
+      // Invariant: whenever Pitot gantry X is alongside car body (x > -2.28), head Z MUST stay strictly outboard!
+      if (midFrame.pitotGantryX > -2.28) {
+        expect(midFrame.pitotGantryHeadZ).toBeLessThanOrEqual(-1.18);
+      }
+    }
     const f2 = evaluateTunnelChoreography(st2);
+    expect(f2.pitotGantryX).toBeLessThan(-2.35);
+    expect(f2.pitotTipGoldMix).toBeGreaterThan(0.95);
     expect(f2.stingPitchRad).toBeGreaterThan(0.08);
     expect(f2.stingLiftM).toBeGreaterThan(0.18);
     expect(f2.stingExtendRatio).toBeGreaterThan(0.95);
     expect(f2.vortexRingIntensity).toBeGreaterThan(0.9);
 
-    // Phase 3: PIV Laser Scan -> emerald laser sheet active and sweeping across wake
+    // Phase 3: Laser-PIV Diffuser -> emerald 532nm laser sheet at peak scanning rear diffuser vortex
     let st3 = selectTunnelPhase(st2, "piv_laser_scan");
     for (let i = 0; i < 30; i++) st3 = advanceTunnelDirector(st3, 0.05);
     const f3 = evaluateTunnelChoreography(st3);
     expect(f3.pivLaserIntensity).toBeGreaterThan(0.95);
     expect(f3.pivGridIntensity).toBeGreaterThan(0.95);
-    expect(f3.pivLaserX).toBeGreaterThanOrEqual(-2.8);
-    expect(f3.pivLaserX).toBeLessThanOrEqual(2.1);
+    expect(f3.pivLaserX).toBeGreaterThanOrEqual(-2.9);
+    expect(f3.pivLaserX).toBeLessThanOrEqual(-0.6);
 
-    // Phase 4: Mach Validation -> Mach shock cone & emerald sign-off halo active
+    // Phase 4: Full Wind Tunnel -> Mach pressure contour & emerald validation halo active
     let st4 = selectTunnelPhase(st3, "mach_validation");
     for (let i = 0; i < 30; i++) st4 = advanceTunnelDirector(st4, 0.05);
     const f4 = evaluateTunnelChoreography(st4);
     expect(f4.machConeIntensity).toBeGreaterThan(0.95);
     expect(f4.validationHaloIntensity).toBeGreaterThan(0.95);
-    expect(f4.galleryBezelHex).toBe("#34d399");
+    expect(f4.rigAccentHex).toBe("#34d399");
   });
 
-  it("constructs Living Tunnel 3D actors with ZERO PointLights and clean DisposableRegistry cleanup", () => {
+  it("constructs non-human F1 robotic instrumentation with ZERO human nodes, ZERO PointLights & clean disposal", () => {
     const reg = new DisposableRegistry();
     const brushedTitanium = createBrushedMetalPbr({ size: 128, preset: "brushed-titanium", registry: reg });
     const forgedCarbon = createForgedCarbonPbr({ size: 128, pattern: "forged", registry: reg });
@@ -122,13 +138,26 @@ describe("Wave 18 Wind Tunnel Activity Director", () => {
 
     let pointLightCount = 0;
     let meshCount = 0;
+    const nodeNames: string[] = [];
     actors.root.traverse((obj) => {
+      if (obj.name) nodeNames.push(obj.name);
       if (obj instanceof THREE.PointLight) pointLightCount += 1;
       if (obj instanceof THREE.Mesh) meshCount += 1;
     });
 
     expect(pointLightCount).toBe(0);
     expect(meshCount).toBeGreaterThan(25);
+
+    // Assert zero cartoon human figures or observation booth nodes exist
+    for (const name of nodeNames) {
+      expect(FORBIDDEN_HUMAN_RE.test(name), `Forbidden human/gallery node found: ${name}`).toBe(false);
+    }
+
+    // Assert domain-authentic non-human robotic instrumentation actors exist
+    expect(actors.pitotGantryGroup.name).toBe("overhead-pitot-rake-robotic-gantry");
+    expect(actors.pivLaserGroup.name).toBe("automated-laser-piv-emitter");
+    expect(actors.stereoPivWallRig.name).toBe("stereo-piv-wall-camera-rig");
+    expect(actors.smokeRakeGroup.name).toBe("motorized-smoke-streamline-rake");
 
     // Exercise update across all 4 phases
     let st = createInitialTunnelDirectorState("laminar_smoke", false);

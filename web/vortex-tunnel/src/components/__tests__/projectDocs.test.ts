@@ -59,17 +59,19 @@ describe("Wave 18 Interactive Project Docs Dossier (vortex-cfd-aero)", () => {
   it("covers required factual Vortex CFD Aero sections across all 4 documents", () => {
     const [overview, userGuide, techArch, skills] = PROJECT_DOCS;
 
-    // 01 Project Overview
+    // 01 Project Overview — Wave 21A F1 Wind-Tunnel Robotics (zero cartoon human figures)
     expect(overview.content).toContain("Venturi");
     expect(overview.content).toContain("18.0 mm");
-    expect(overview.content).toContain("Observation Gallery");
-    expect(overview.content).toContain("Chief Aerodynamics Engineer");
+    expect(overview.content).toContain("Pitot-Static Aero-Rake Robotic Gantry");
+    expect(overview.content).toContain("Laser-PIV");
+    expect(overview.content).not.toContain("Chief Aerodynamics Engineer");
+    expect(overview.content).not.toContain("Observation Gallery");
 
-    // 02 User Guide — Living World 4 phases + DRS & Venturi Ground-Effect
-    expect(userGuide.content).toContain("Laminar Smoke");
-    expect(userGuide.content).toContain("High-AoA Sweep");
-    expect(userGuide.content).toContain("PIV Laser Scan");
-    expect(userGuide.content).toContain("Mach Validation");
+    // 02 User Guide — Wave 21A 4 robotic phases + DRS & Venturi Ground-Effect
+    expect(userGuide.content).toContain("Front-Wing Ground-Effect");
+    expect(userGuide.content).toContain("Pitot-Rake Traverse");
+    expect(userGuide.content).toContain("Laser-PIV Diffuser");
+    expect(userGuide.content).toContain("Full Wind Tunnel");
     expect(userGuide.content).toContain("DRS");
     expect(userGuide.content).toContain("Venturi");
     expect(userGuide.content).toContain("Pitot");

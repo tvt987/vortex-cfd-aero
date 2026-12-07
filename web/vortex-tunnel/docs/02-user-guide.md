@@ -20,21 +20,21 @@ Khác với ứng dụng nhiều trang phải tải lại canvas 3D, Vortex CFD 
 
 ---
 
-## 2. Làm Chủ Chuỗi Thử Nghiệm 4 Pha Living World / Test Sequence Choreography
+## 2. Làm Chủ Chuỗi Thử Nghiệm 4 Pha Hầm Gió Robot / Test Sequence Choreography
 
-Ở cạnh dưới của cửa sổ 3D là thanh **`TEST SEQUENCE` / `CHUỖI THỬ NGHIỆM`** điều khiển **Kỹ Sư Trưởng Khí Động Học (Chief Aerodynamics Engineer)** trong **Phòng Quan Sát Chiếu Sáng (Observation Gallery)** cùng giàn phun khói, trục thủy lực AoA, tia laser PIV và nón Mach.
+Ở cạnh dưới của cửa sổ 3D là thanh **`TEST SEQUENCE` / `CHUỖI THỬ NGHIỆM`** điều khiển **Cánh Tay Robot Giàn Pitot 5 Lỗ Gắn Trần (Overhead Pitot-Rake Robotic Gantry)**, **Hệ Thống Laser-PIV 532nm & Camera Stereo Gắn Vách**, **Giàn Phun Khói 9 Vòi Tự Động**, trục thủy lực AoA và nón áp suất Mach.
 
 - Bật **`AUTO` / `TỰ ĐỘNG`** để hệ thống tự luân chuyển mượt qua 4 pha (tổng chu kỳ `31.0s`).
-- Nhấn trực tiếp nút `01`–`04` bất kỳ để khóa góc thử nghiệm mong muốn:
+- Nhấn trực tiếp nút `01`–`04` hoặc bấm **`TOUR`** để camera điện ảnh dẫn qua 4 điểm mốc khí động học chính:
 
-| Pha | Nhãn EN / VI | Thời Lượng | Chuyển Động 3D Trong Hầm Gió & Hành Động Của Kỹ Sư Trưởng |
+| Pha | Nhãn EN / VI | Thời Lượng | Chuyển Động Robot & Thiết Bị Đo Lường 3D Trong Hầm Gió |
 | --- | --- | ---: | --- |
-| **`01`** | **Laminar Smoke** / *Phun Khói Tầng* | `7.5s` | Trục AoA ở vị trí trung tính (`0 rad`), giàn titan phát 7 dải khói tầng màu xanh ngọc (`#22d3ee`) mượt qua mũi và thân xe. Kỹ sư trưởng trong phòng quan sát ở tư thế `observe`, quét mắt theo đường dòng và màn hình Polar OLED. |
-| **`02`** | **High-AoA Sweep** / *Nâng Góc Tấn AoA* | `8.0s` | Trục thủy lực phía sau và 2 xi-lanh crôm gầm nâng mũi xe lên `+0.135 rad` (`+0.30 m`). Vòng cảnh báo xoáy đầu cánh sau xoay mạnh màu hổ phách (`#f59e0b`), khói đuôi cuộn xoắn ốc. Kỹ sư trưởng chuyển tư thế `gesture_alert` giơ tay cảnh báo xoáy mạnh. |
-| **`03`** | **PIV Laser Scan** / *Quét Laser PIV* | `8.0s` | Giá treo trần trượt đầu phát laser lục bảo **532nm** quét từ mũi xe (`x = +2.05 m`) tới cửa ra khuếch tán (`x = -2.75 m`). Từng dải khói lóe sáng lục bảo đúng tọa độ cắt của mặt phẳng laser; lưới hiệu chuẩn sàn sáng rực. Kỹ sư trưởng nghiêng người `operate_console`, đầu lia theo tia laser để ghi trường vận tốc. |
-| **`04`** | **Mach Validation** / *Chốt Hồ Sơ Khí Động* | `7.5s` | Nón xung áp suất **Mach** hình học Fresnel bao quanh thân xe và hào quang xác nhận lục bảo (`#34d399`) bật sáng viền sàn thử nghiệm. Kỹ sư trưởng gật đầu tư thế `sign_off` xác nhận chốt chứng nhận khí động. |
+| **`01`** | **Front-Wing Ground-Effect** / *Hiệu Ứng Cánh Trước* | `7.5s` | Giàn 9 vòi phun khói tự động hạ thấp dẫn dải khí tầng xanh ngọc (`#22d3ee`) qua cánh gió trước và cổ hút Venturi; cánh tay robot Pitot 5 lỗ đặt ngay sau vùng xoáy biên bánh trước lấy mẫu áp suất tầng. |
+| **`02`** | **Pitot-Rake Traverse** / *Quét Giàn Pitot* | `8.0s` | Cánh tay robot Pitot-Static carbon & anodized-orange trượt dọc trần về phía sau cánh gió đuôi (`x = -2.54 m`), vươn ngang quét vùng xoáy với 15 đầu cảm biến sáng vàng kim-xanh ngọc đồng thời trục thủy lực AoA nâng mũi xe `+0.132 rad`. |
+| **`03`** | **Laser-PIV Diffuser** / *Laser PIV Khuếch Tán* | `8.0s` | Đầu phát **Laser-PIV 532nm** trượt dọc trần quét màn quạt lục bảo qua xoáy bộ khuếch tán sau và luồng DRS (`x = -0.68..-2.84 m`); từng dải khói lóe sáng lục bảo đúng giao điểm tia laser trong khi cụm camera Stereo-PIV gắn vách tự động lia bám theo mặt phẳng quét. |
+| **`04`** | **Full Wind Tunnel** / *Toàn Hầm Gió CFD* | `7.5s` | Toàn bộ giàn robot Pitot, quang học Laser-PIV, giàn phun khói 9 tia, nón xung áp suất **Mach** Fresnel và hào quang xác nhận lục bảo (`#34d399`) vận hành đồng bộ khóa chứng nhận khí động học toàn hầm gió. |
 
-> **Mẹo quan sát Kỹ Sư Trưởng**: Nhấn góc camera **`ISO`** hoặc kéo chuột xoay nhẹ về phía khoang kính `-Z` để nhìn rõ kỹ sư trưởng cùng hai màn hình OLED `LIFT / DRAG POLAR` và `PIV LASER VELOCIMETRY`.
+> **Mẹo quan sát chế độ Tour điện ảnh**: Nhấn nút **`TOUR`** trên thanh công cụ trên-trái để camera tự động lướt mượt qua 4 mốc **Pitot-Rake Gantry -> Laser-PIV Diffuser -> Front-Wing Ground-Effect -> Full Wind Tunnel** đồng bộ 1:1 với pha thiết bị tương ứng.
 
 ---
 
@@ -44,7 +44,7 @@ Khác với ứng dụng nhiều trang phải tải lại canvas 3D, Vortex CFD 
 - **Xoay tự do (Orbit)**: Giữ chuột trái và kéo trên khung 3D.
 - **Thu phóng (Zoom)**: Giữ `Ctrl` / `Alt` / `Cmd` + cuộn chuột (ngăn cuộn nhầm trang trên màn hình nhỏ).
 - **5 Góc Camera Chuẩn (Top-Left HUD)**:
-  - **`ISO`**: Góc nhìn 3/4 tiêu chuẩn thấy trọn xe Formula 2026, giàn phun khói, phòng quan sát và quạt tuabin.
+  - **`ISO`**: Góc nhìn 3/4 tiêu chuẩn thấy trọn xe Formula 2026, giàn robot Pitot gắn trần, giàn phun khói 9 tia, cụm quang học Laser-PIV và quạt tuabin.
   - **`DIFFUSER`**: Hạ thấp nhìn cận cảnh cổ họng **Venturi** và bộ khuếch tán đôi phía sau.
   - **`SIDE`**: Mặt cắt ngang quan sát góc chúi (`rake`), độ cao gầm (`ride_height_mm`) và chuyển động nâng mũi của trục thủy lực AoA.
   - **`TOP`**: Góc nhìn thẳng từ trên xuống quan sát 44 dải dòng khí và hiện tượng lệch luồng khi tăng góc gió ngang `Yaw`.

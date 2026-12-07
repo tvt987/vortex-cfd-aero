@@ -1,13 +1,21 @@
 /**
- * Wave 18 Living World & Interactive Actors — 3D Wind Tunnel Living Actors Builder
- * Builds and animates:
- * 1. Illuminated Wind-Tunnel Observation Gallery + Sculpted 3D Chief Aerodynamics Engineer
- *    (open bright smiling face, 3D eyes/catchlights, arched brows, back-tilted hair,
- *    acoustic aviation headset, navy flight-test polo & telemetry jacket, dual OLED screens)
- * 2. Articulated Titanium Smoke-Rake Injector Mast & 7-Stream Custom GLSL Smoke Plumes
- * 3. Gleaming Hydraulic Angle-of-Attack (AoA) Sting Actuator & Underbody Telescoping Rams
- * 4. Phase-Synced Wingtip Vortex Alert Rings, Emerald PIV Laser Sheet, Floor Calibration Grid,
- *    and Volumetric Supersonic Mach Shock Cone / Validation Sign-Off Halo.
+ * Wave 21A Context-Authentic Non-Human Interactive Actors — F1 Wind-Tunnel Robotics Builder
+ * Builds and animates domain-authentic Formula 1 aerodynamic wind-tunnel instrumentation
+ * (ZERO cartoon human figures, ZERO observation booth boxes):
+ *   1. PRIMARY ACTOR — Articulated Overhead 5-Hole Pitot-Static Aero-Rake Robotic Gantry:
+ *      Ceiling-suspended carbon-fiber & anodized-orange CNC traverse rail, motorized X-axis
+ *      servo carriage, analytic 2-DOF IK twin-spar carbon robotic arm, and 5x3 (15-probe)
+ *      5-Hole Kiel/Pitot-Static aero-rake array with glowing cyan/gold pressure-sensor tips
+ *      and live holographic pressure-matrix veil synced to active CFD phase.
+ *   2. SECONDARY ACTOR A — Automated 532nm Laser-PIV Optical Sheet Emitter & Wall Stereo-PIV
+ *      Camera Array: Overhead centerline Nd:YAG optical traverse projecting a crisp emerald
+ *      laser sheet across the rear diffuser vortex + wall-mounted dual-lens stereo cameras
+ *      smoothly tracking the live laser X coordinate.
+ *   3. SECONDARY ACTOR B — Motorized 9-Nozzle Smoke-Streamline Rake Comb:
+ *      Anodized-orange CNC elevator mast & 3x3 airfoil nozzle comb pulsing 9 dense custom GLSL
+ *      laminar/vortex smoke ribbons that flash emerald at the exact 532nm PIV laser intersection.
+ *   4. Hydraulic Angle-of-Attack (AoA) Sting Actuator, Counter-Rotating Wingtip Vortex Rings,
+ *      Volumetric Mach Shock Cone & Emerald Test-Bay Validation Perimeter Halo.
  *
  * ZERO PointLights, ZERO per-frame allocations, 100% tracked in DisposableRegistry.
  */
@@ -15,7 +23,11 @@
 import * as THREE from "three";
 import type { DisposableRegistry, PbrTextureStack } from "./proceduralPbrFoundry";
 import { mergeGeometriesSimple } from "../engines/formulaCarBuilder";
-import type { TunnelChoreographyFrame } from "../engines/tunnelActivityDirector";
+import {
+  GANTRY_RAIL_Z,
+  GANTRY_SHOULDER_Y,
+  type TunnelChoreographyFrame,
+} from "../engines/tunnelActivityDirector";
 
 export interface LivingTunnelMaterials {
   brushedTitanium: PbrTextureStack;
@@ -24,8 +36,8 @@ export interface LivingTunnelMaterials {
 
 export interface LivingTunnelActorsHandle {
   readonly root: THREE.Group;
-  readonly galleryGroup: THREE.Group;
-  readonly engineerRoot: THREE.Group;
+  readonly pitotGantryGroup: THREE.Group;
+  readonly stereoPivWallRig: THREE.Group;
   readonly smokeRakeGroup: THREE.Group;
   readonly stingGroup: THREE.Group;
   readonly pivLaserGroup: THREE.Group;
@@ -42,167 +54,10 @@ export interface LivingTunnelActorsHandle {
 }
 
 /**
- * Generates crisp procedural OLED telemetry display CanvasTexture (zero external URLs, CSP-safe).
- */
-function createTelemetryScreenTexture(
-  variant: "polar" | "piv",
-  registry: DisposableRegistry,
-): THREE.Texture {
-  if (typeof document === "undefined") {
-    const fallback = new THREE.DataTexture(new Uint8Array([14, 34, 58, 255]), 1, 1, THREE.RGBAFormat);
-    fallback.needsUpdate = true;
-    return registry.track(fallback);
-  }
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 320;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    const fallback = new THREE.DataTexture(new Uint8Array([14, 34, 58, 255]), 1, 1, THREE.RGBAFormat);
-    fallback.needsUpdate = true;
-    return registry.track(fallback);
-  }
-
-  // Deep motorsport telemetry console backdrop
-  const bg = ctx.createLinearGradient(0, 0, 0, 320);
-  bg.addColorStop(0, "#071426");
-  bg.addColorStop(1, "#0b1e36");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 320);
-
-  // Subtle metric grid
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
-  ctx.lineWidth = 1;
-  for (let x = 24; x < 512; x += 36) {
-    ctx.beginPath();
-    ctx.moveTo(x, 46);
-    ctx.lineTo(x, 286);
-    ctx.stroke();
-  }
-  for (let y = 56; y < 290; y += 36) {
-    ctx.beginPath();
-    ctx.moveTo(20, y);
-    ctx.lineTo(492, y);
-    ctx.stroke();
-  }
-
-  // Top header bar
-  ctx.fillStyle = variant === "polar" ? "rgba(34, 211, 238, 0.22)" : "rgba(16, 185, 129, 0.22)";
-  ctx.fillRect(14, 12, 484, 30);
-  ctx.fillStyle = variant === "polar" ? "#67e8f9" : "#6ee7b7";
-  ctx.font = "bold 16px monospace";
-  ctx.fillText(
-    variant === "polar" ? "LIFT / DRAG POLAR  |  MACH 0.84" : "PIV LASER VELOCIMETRY  |  AOA MAP",
-    24,
-    33,
-  );
-
-  if (variant === "polar") {
-    // Primary Cl/Cd polar curve (cyan)
-    ctx.strokeStyle = "#22d3ee";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(36, 252);
-    ctx.bezierCurveTo(140, 230, 240, 145, 456, 76);
-    ctx.stroke();
-
-    // Secondary DRS open curve (amber)
-    ctx.strokeStyle = "#fbbf24";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 6]);
-    ctx.beginPath();
-    ctx.moveTo(36, 266);
-    ctx.bezierCurveTo(160, 248, 280, 184, 460, 122);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Active operating marker
-    ctx.fillStyle = "#34d399";
-    ctx.beginPath();
-    ctx.arc(312, 132, 8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // KPI readout pills at bottom
-    const chips = [
-      { k: "CL", v: "3.42", c: "#22d3ee" },
-      { k: "CD", v: "0.89", c: "#fbbf24" },
-      { k: "L/D", v: "3.84", c: "#34d399" },
-      { k: "Cp_min", v: "-2.74", c: "#38bdf8" },
-    ];
-    chips.forEach((ch, i) => {
-      const bx = 20 + i * 120;
-      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-      ctx.fillRect(bx, 258, 110, 44);
-      ctx.strokeStyle = ch.c;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx, 258, 110, 44);
-      ctx.fillStyle = "#94a3b8";
-      ctx.font = "bold 11px monospace";
-      ctx.fillText(ch.k, bx + 8, 274);
-      ctx.fillStyle = ch.c;
-      ctx.font = "bold 17px monospace";
-      ctx.fillText(ch.v, bx + 8, 294);
-    });
-  } else {
-    // PIV velocity field heatmap gradient blob
-    const heat = ctx.createRadialGradient(246, 155, 16, 246, 155, 175);
-    heat.addColorStop(0, "rgba(16, 185, 129, 0.72)");
-    heat.addColorStop(0.45, "rgba(34, 211, 238, 0.42)");
-    heat.addColorStop(0.8, "rgba(245, 158, 11, 0.25)");
-    heat.addColorStop(1, "rgba(7, 20, 38, 0.0)");
-    ctx.fillStyle = heat;
-    ctx.fillRect(24, 54, 464, 196);
-
-    // Crisp velocity vector field arrows
-    ctx.strokeStyle = "#6ee7b7";
-    ctx.lineWidth = 2;
-    for (let row = 0; row < 5; row++) {
-      for (let col = 0; col < 10; col++) {
-        const vx = 44 + col * 44;
-        const vy = 74 + row * 38;
-        const swirl = Math.sin(col * 0.55 + row * 0.7) * 8;
-        ctx.beginPath();
-        ctx.moveTo(vx, vy);
-        ctx.lineTo(vx + 24, vy + swirl);
-        ctx.lineTo(vx + 18, vy + swirl - 4);
-        ctx.moveTo(vx + 24, vy + swirl);
-        ctx.lineTo(vx + 18, vy + swirl + 4);
-        ctx.stroke();
-      }
-    }
-
-    // Bottom status bar
-    ctx.fillStyle = "rgba(16, 185, 129, 0.2)";
-    ctx.fillRect(20, 260, 472, 42);
-    ctx.strokeStyle = "#34d399";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(20, 260, 472, 42);
-    ctx.fillStyle = "#a7f3d0";
-    ctx.font = "bold 15px monospace";
-    ctx.fillText("WAKE VORTICITY LOCKED  |  532nm PIV SYNC OK", 34, 286);
-  }
-
-  // Outer crisp screen frame border
-  ctx.strokeStyle = variant === "polar" ? "#22d3ee" : "#34d399";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(2, 2, 508, 316);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  return registry.track(tex);
-}
-
-/**
- * Custom GLSL ShaderMaterial for the 7-stream Titanium Smoke-Rake ribbons:
- * - Animated laminar wisps gliding from the upstream rake nozzles
- * - Vertex AoA pitch lift + trailing wake helical vortex swirl in High-AoA Sweep
- * - Dynamic emerald laser-sheet scattering highlight at exact uPivLaserX intersection!
+ * Custom GLSL ShaderMaterial for the 9-stream Motorized Smoke-Streamline Rake ribbons:
+ * - Follows motorized comb elevation smoothly near the nozzle emergence
+ * - Vertex AoA pitch lift + trailing wake helical vortex swirl in Pitot-Rake / High-AoA Sweep
+ * - Razor-sharp 532nm emerald PIV laser-sheet scattering flash at exact uPivLaserX intersection!
  */
 function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
@@ -217,8 +72,9 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
       uTurbulence: { value: 0.08 },
       uColorMix: { value: 0.0 },
       uAoAPitch: { value: 0.0 },
-      uPivLaserX: { value: 0.0 },
-      uPivLaserIntensity: { value: 0.0 },
+      uRakeLiftY: { value: 0.0 },
+      uPivLaserX: { value: -2.18 },
+      uPivLaserIntensity: { value: 0.34 },
       uLightTheme: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -234,6 +90,7 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
       uniform float uSpeedNorm;
       uniform float uTurbulence;
       uniform float uAoAPitch;
+      uniform float uRakeLiftY;
 
       void main() {
         vUv = uv;
@@ -241,8 +98,11 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
         vPhase = aPhase;
 
         vec3 pos = position;
-        // Distance downstream from smoke rake (x = +2.84 -> -3.85)
-        float downMask = smoothstep(2.65, -0.4, pos.x);
+        float nozzleAttach = 1.0 - smoothstep(0.0, 0.35, vUv.x);
+        pos.y += uRakeLiftY * (0.45 + 0.55 * nozzleAttach);
+
+        // Distance downstream from smoke rake (x = +2.50 -> -3.85)
+        float downMask = smoothstep(2.45, -0.4, pos.x);
         float wakeMask = smoothstep(-0.6, -2.5, pos.x);
         vWakeMask = wakeMask;
 
@@ -250,7 +110,7 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
         float aoaLift = uAoAPitch * (1.25 * downMask + 1.45 * wakeMask);
         pos.y += aoaLift;
 
-        // Energetic helical vortex shedding in wake during High-AoA Sweep
+        // Energetic helical vortex shedding in wake during High-AoA / Pitot-Rake Traverse
         float swirlFreq = 5.4 + uSpeedNorm * 2.2;
         float theta = pos.x * 2.6 + uTime * swirlFreq + aStreamIdx * 1.15;
         float amp = uTurbulence * (0.016 * downMask + 0.095 * wakeMask);
@@ -279,39 +139,34 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
       uniform float uLightTheme;
 
       void main() {
-        // Soft ribbon cross-section gaussian core
         float crossCore = 1.0 - abs(vUv.y - 0.5) * 2.0;
-        crossCore = pow(max(crossCore, 0.0), 1.45);
+        crossCore = pow(max(crossCore, 0.0), 1.42);
 
-        // Smooth longitudinal flow pulses gliding from nozzle (u=0) -> wake (u=1)
-        float flowScroll = vUv.x * 7.5 - uTime * (1.6 + uSpeedNorm * 2.3) + vPhase * 6.283;
+        float flowScroll = vUv.x * 7.8 - uTime * (1.7 + uSpeedNorm * 2.4) + vPhase * 6.283;
         float wisp = 0.52 + 0.48 * sin(flowScroll);
         float finePulse = 0.72 + 0.28 * sin(flowScroll * 2.3 + vStreamIdx);
 
-        // Fade smoothly right at nozzle emergence & far wake tail
-        float edgeFade = smoothstep(0.0, 0.04, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
+        float edgeFade = smoothstep(0.0, 0.035, vUv.x) * (1.0 - smoothstep(0.84, 1.0, vUv.x));
 
-        // Base smoke palette: crisp cyan-white laminar -> amber-cyan high-AoA -> emerald PIV/validated
-        vec3 colLaminar = mix(vec3(0.42, 0.94, 1.0), vec3(0.92, 0.99, 1.0), crossCore * 0.65);
-        vec3 colVortex = mix(vec3(0.18, 0.85, 1.0), vec3(1.0, 0.72, 0.24), vWakeMask * 0.78 + uTurbulence * 0.22);
+        vec3 colLaminar = mix(vec3(0.38, 0.94, 1.0), vec3(0.94, 0.99, 1.0), crossCore * 0.65);
+        vec3 colVortex = mix(vec3(0.18, 0.86, 1.0), vec3(1.0, 0.64, 0.20), vWakeMask * 0.80 + uTurbulence * 0.20);
         vec3 colEmerald = mix(vec3(0.16, 0.95, 0.74), vec3(0.82, 1.0, 0.94), crossCore * 0.55);
 
         vec3 baseCol = uColorMix < 0.5
           ? mix(colLaminar, colVortex, uColorMix * 2.0)
           : mix(colVortex, colEmerald, (uColorMix - 0.5) * 2.0);
 
-        // Razor-sharp 532nm emerald PIV laser intersection flash on smoke ribbons!
+        // Razor-sharp 532nm emerald PIV laser scattering flash where sheet slices smoke plumes
         float laserDist = abs(vWorldPos.x - uPivLaserX);
-        float laserHit = exp(-laserDist * laserDist * 28.0) * uPivLaserIntensity;
+        float laserHit = exp(-laserDist * laserDist * 30.0) * uPivLaserIntensity;
         baseCol = mix(baseCol, vec3(0.28, 1.0, 0.66) * 1.45, clamp(laserHit, 0.0, 1.0));
 
-        // Darken slightly in light Schlieren theme for crisp readability
         if (uLightTheme > 0.5) {
-          baseCol *= 0.72;
+          baseCol *= 0.70;
         }
 
-        float alpha = crossCore * edgeFade * (0.34 + 0.52 * wisp * finePulse) * uSmokeIntensity;
-        alpha = clamp(alpha + laserHit * 0.45 * crossCore, 0.0, 0.94);
+        float alpha = crossCore * edgeFade * (0.35 + 0.50 * wisp * finePulse) * uSmokeIntensity;
+        alpha = clamp(alpha + laserHit * 0.48 * crossCore, 0.0, 0.94);
 
         gl_FragColor = vec4(baseCol, alpha);
       }
@@ -322,7 +177,69 @@ function createSmokeRakePlumeMaterial(registry: DisposableRegistry): THREE.Shade
 }
 
 /**
- * Custom GLSL ShaderMaterial for the sweeping 532nm Emerald PIV Laser Sheet.
+ * Custom GLSL ShaderMaterial for the 5-Hole Pitot-Static Aero-Rake Live Pressure Matrix Veil:
+ * Renders crisp 5x3 telemetry cells & pulsing wake-vorticity iso-contours inside the carbon rake.
+ */
+function createPitotWakeMatrixMaterial(registry: DisposableRegistry): THREE.ShaderMaterial {
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uTime: { value: 0 },
+      uIntensity: { value: 0.72 },
+      uGoldMix: { value: 0.22 },
+      uTurbulence: { value: 0.1 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform float uIntensity;
+      uniform float uGoldMix;
+      uniform float uTurbulence;
+
+      void main() {
+        // 3 columns x 5 rows sensor grid matching the 15 physical 5-hole Pitot needles
+        vec2 grid = abs(fract(vec2(vUv.x * 3.0, vUv.y * 5.0) - 0.5) - 0.5);
+        float lineMask = 1.0 - smoothstep(0.02, 0.075, min(grid.x, grid.y));
+
+        // Swirling pressure-differential heatmap sampled inside the rake frame
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        float swirl = sin(r * 7.5 - uTime * (3.2 + uTurbulence * 4.0) + atan(p.y, p.x) * 2.0);
+        float contour = smoothstep(0.45, 0.92, 0.5 + 0.5 * swirl) * (1.0 - smoothstep(0.55, 1.05, r));
+
+        float borderFade =
+          smoothstep(0.0, 0.08, vUv.x) * (1.0 - smoothstep(0.92, 1.0, vUv.x)) *
+          smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.92, 1.0, vUv.y));
+
+        vec3 cyanCol = vec3(0.16, 0.92, 1.0);
+        vec3 goldCol = vec3(1.0, 0.64, 0.14);
+        vec3 col = mix(cyanCol, goldCol, clamp(uGoldMix * 0.80 + contour * 0.35, 0.0, 1.0));
+
+        float frameEdge = max(
+          1.0 - smoothstep(0.0, 0.045, min(vUv.x, 1.0 - vUv.x)),
+          1.0 - smoothstep(0.0, 0.045, min(vUv.y, 1.0 - vUv.y))
+        );
+        float alpha = ((lineMask * 0.36 + contour * 0.42 + 0.09) * borderFade + frameEdge * 0.52) * uIntensity;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
+      }
+    `,
+  });
+  mat.userData.tvtCustomShader = "pitot-wake-matrix";
+  return registry.track(mat);
+}
+
+/**
+ * Custom GLSL ShaderMaterial for the sweeping 532nm Emerald Laser-PIV Optical Sheet.
  */
 function createPivLaserSheetMaterial(registry: DisposableRegistry): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
@@ -332,7 +249,7 @@ function createPivLaserSheetMaterial(registry: DisposableRegistry): THREE.Shader
     blending: THREE.AdditiveBlending,
     uniforms: {
       uTime: { value: 0 },
-      uIntensity: { value: 0 },
+      uIntensity: { value: 0.34 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -347,19 +264,25 @@ function createPivLaserSheetMaterial(registry: DisposableRegistry): THREE.Shader
       uniform float uIntensity;
 
       void main() {
-        // Fan cone shape widening from top emitter (v=1) to rolling-road deck (v=0)
-        float halfWidth = mix(0.49, 0.08, vUv.y);
+        // Collimated optical fan widening cleanly from overhead Nd:YAG lens (v=1) to rolling belt (v=0)
+        float halfWidth = mix(0.49, 0.06, vUv.y);
         float xNorm = abs(vUv.x - 0.5) / max(halfWidth, 0.001);
-        float beamMask = 1.0 - smoothstep(0.65, 1.0, xNorm);
+        float beamMask = 1.0 - smoothstep(0.72, 1.0, xNorm);
+        float edgeRim = smoothstep(0.76, 0.93, xNorm) * (1.0 - smoothstep(0.93, 1.0, xNorm));
 
-        // High-frequency PIV seeded particle scintillation & scanline shimmer
-        float scan = 0.72 + 0.28 * sin(vUv.y * 46.0 - uTime * 9.0);
-        float spark = 0.8 + 0.2 * sin(vUv.x * 75.0 + vUv.y * 40.0 + uTime * 11.0);
-        float floorBoost = exp(-vUv.y * 9.5) * 0.75;
+        // Seeded PIV particle scintillation + diffuser vortex highlight band near floor
+        float scan = 0.74 + 0.26 * sin(vUv.y * 48.0 - uTime * 9.5);
+        float spark = 0.80 + 0.20 * sin(vUv.x * 78.0 + vUv.y * 42.0 + uTime * 11.5);
+        float floorBoost = exp(-vUv.y * 8.5) * 0.88;
+        float diffuserBand = exp(-pow((vUv.y - 0.18) * 6.8, 2.0)) * 0.52;
 
-        vec3 col = mix(vec3(0.06, 0.92, 0.55), vec3(0.65, 1.0, 0.84), floorBoost + (1.0 - xNorm) * 0.28);
-        float alpha = beamMask * (0.20 * scan * spark + floorBoost * 0.45) * uIntensity;
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.82));
+        vec3 col = mix(
+          vec3(0.06, 0.95, 0.58),
+          vec3(0.72, 1.0, 0.88),
+          floorBoost + diffuserBand + edgeRim * 0.65 + (1.0 - xNorm) * 0.28
+        );
+        float alpha = (beamMask * (0.34 * scan * spark + floorBoost * 0.55 + diffuserBand * 0.44) + edgeRim * 0.36) * uIntensity;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.90));
       }
     `,
   });
@@ -409,7 +332,7 @@ function createMachShockConeMaterial(registry: DisposableRegistry): THREE.Shader
         float contourBand = smoothstep(0.76, 0.96, wave);
         float fadeEnds = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.82, 1.0, vUv.y));
 
-        vec3 cyanAmber = mix(vec3(0.14, 0.84, 1.0), vec3(0.98, 0.68, 0.22), contourBand * 0.55);
+        vec3 cyanAmber = mix(vec3(0.14, 0.84, 1.0), vec3(0.98, 0.62, 0.18), contourBand * 0.55);
         vec3 emeraldValid = mix(vec3(0.10, 0.90, 0.62), vec3(0.56, 1.0, 0.85), contourBand * 0.65);
         vec3 col = mix(cyanAmber, emeraldValid, uValidationMix);
 
@@ -423,7 +346,7 @@ function createMachShockConeMaterial(registry: DisposableRegistry): THREE.Shader
 }
 
 /**
- * Builds the 7-stream merged smoke-rake BufferGeometry originating directly at each nozzle tip.
+ * Builds the 9-stream merged smoke-rake BufferGeometry originating directly at each nozzle tip.
  */
 function buildSmokeRakePlumesGeometry(
   nozzlePositions: readonly THREE.Vector3[],
@@ -446,25 +369,23 @@ function buildSmokeRakePlumesGeometry(
   nozzlePositions.forEach((nozzle, idx) => {
     const z0 = nozzle.z;
     const y0 = nozzle.y;
-    // Shape each smoke stream around the Formula car profile (+X nose -> -X diffuser/rear wing)
     const centerFactor = Math.exp(-(z0 * z0) / 0.28);
-    const crestY = Math.max(y0 + 0.06, 0.36 + centerFactor * 0.72 + (y0 - 0.35) * 0.48);
-    const rearY = Math.max(y0 + 0.14, 0.62 + centerFactor * 0.50);
+    const crestY = Math.max(y0 + 0.05, 0.34 + centerFactor * 0.72 + (y0 - 0.32) * 0.52);
+    const rearY = Math.max(y0 + 0.12, 0.58 + centerFactor * 0.50);
 
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(nozzle.x, y0, z0),
-      new THREE.Vector3(2.15, y0 + 0.05 + centerFactor * 0.08, z0 * 0.98),
-      new THREE.Vector3(1.10, Math.max(y0 + 0.10, crestY * 0.78), z0 * 1.02),
+      new THREE.Vector3(2.12, y0 + 0.04 + centerFactor * 0.07, z0 * 0.98),
+      new THREE.Vector3(1.08, Math.max(y0 + 0.08, crestY * 0.78), z0 * 1.02),
       new THREE.Vector3(-0.05, crestY, z0 * 0.94),
-      new THREE.Vector3(-1.25, Math.max(y0 + 0.12, crestY - 0.08), z0 * 0.88),
+      new THREE.Vector3(-1.25, Math.max(y0 + 0.10, crestY - 0.08), z0 * 0.88),
       new THREE.Vector3(-2.35, rearY, z0 * 0.84),
-      new THREE.Vector3(-3.80, rearY + 0.22, z0 * 0.90),
+      new THREE.Vector3(-3.82, rearY + 0.20, z0 * 0.90),
     ]);
 
-    const halfW = 0.024;
-    const phase = (idx * 0.17) % 1.0;
+    const halfW = 0.023;
+    const phase = (idx * 0.15) % 1.0;
 
-    // Crossed ribbon pair so smoke streams stay volumetric from both side and top cameras
     for (let sheet = 0; sheet < 2; sheet++) {
       for (let i = 0; i <= segs; i++) {
         const u = i / segs;
@@ -510,697 +431,544 @@ function buildSmokeRakePlumesGeometry(
   return geo;
 }
 
-/**
- * Builds the Sculpted 3D Chief Aerodynamics Engineer with guaranteed open bright smiling face,
- * back-tilted hair NEVER covering the forehead/eyes, distinct 3D eyes + catchlights,
- * arched eyebrows, acoustic aviation headset, navy flight-test polo & telemetry jacket,
- * and articulated head/arms/torso pivots.
- */
-function buildChiefAeroEngineer(registry: DisposableRegistry): {
-  root: THREE.Group;
-  torsoPivot: THREE.Group;
-  headPivot: THREE.Group;
-  eyeGroup: THREE.Group;
-  leftShoulderPivot: THREE.Group;
-  leftElbowPivot: THREE.Group;
-  rightShoulderPivot: THREE.Group;
-  rightElbowPivot: THREE.Group;
-  headsetLedMat: THREE.MeshBasicMaterial;
-} {
-  const root = new THREE.Group();
-  root.name = "chief-aerodynamics-engineer";
-
-  // Calibrated PBR + subtle warm face luminance (ZERO PointLights!)
-  const skinMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#f4cab0",
-      emissive: "#52321e",
-      emissiveIntensity: 0.24,
-      roughness: 0.50,
-      metalness: 0.02,
-    }),
-  );
-  const hairMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#221a16",
-      roughness: 0.72,
-      metalness: 0.05,
-    }),
-  );
-  const scleraMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#ffffff",
-      emissive: "#e2ecf8",
-      emissiveIntensity: 0.34,
-      roughness: 0.18,
-      metalness: 0.0,
-    }),
-  );
-  const irisMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#1a2332",
-      roughness: 0.15,
-      metalness: 0.1,
-    }),
-  );
-  const catchlightMat = registry.track(
-    new THREE.MeshBasicMaterial({ color: "#ffffff", toneMapped: false }),
-  );
-  const lipMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#c96c60",
-      emissive: "#3a1612",
-      emissiveIntensity: 0.18,
-      roughness: 0.45,
-      metalness: 0.0,
-    }),
-  );
-  const poloMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#1e3f6e",
-      emissive: "#0d1f3a",
-      emissiveIntensity: 0.18,
-      roughness: 0.62,
-      metalness: 0.08,
-    }),
-  );
-  const jacketMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#142640",
-      emissive: "#0a1728",
-      emissiveIntensity: 0.14,
-      roughness: 0.46,
-      metalness: 0.18,
-    }),
-  );
-  const trimPipingMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#38bdf8",
-      emissive: "#0ea5e9",
-      emissiveIntensity: 0.55,
-      roughness: 0.3,
-      metalness: 0.4,
-    }),
-  );
-  const headsetMat = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#1e293b",
-      roughness: 0.34,
-      metalness: 0.62,
-    }),
-  );
-  const headsetLedMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#22d3ee").multiplyScalar(1.35),
-      toneMapped: false,
-    }),
-  );
-  const badgeMat = registry.track(
-    new THREE.MeshBasicMaterial({ color: "#e0f2fe" }),
-  );
-
-  // Seated pelvis & lap base (tucked cleanly behind telemetry console)
-  const lowerGeos: THREE.BufferGeometry[] = [];
-  const pelvisGeo = new THREE.CylinderGeometry(0.165, 0.185, 0.24, 14);
-  pelvisGeo.translate(0, 0.46, -0.02);
-  lowerGeos.push(pelvisGeo);
-  for (const sx of [-0.095, 0.095]) {
-    const thigh = new THREE.CylinderGeometry(0.072, 0.064, 0.38, 12);
-    thigh.rotateX(Math.PI / 2);
-    thigh.translate(sx, 0.42, 0.14);
-    lowerGeos.push(thigh);
-  }
-  const lowerBody = new THREE.Mesh(registry.track(mergeGeometriesSimple(lowerGeos)), jacketMat);
-  root.add(lowerBody);
-
-  // Articulated upper torso pivot (for natural breathing & leaning toward monitors)
-  const torsoPivot = new THREE.Group();
-  torsoPivot.position.set(0, 0.56, -0.02);
-  root.add(torsoPivot);
-
-  // Navy Flight-Test Polo inner chest & folded collar
-  const poloGeos: THREE.BufferGeometry[] = [];
-  const chestCore = new THREE.CylinderGeometry(0.188, 0.155, 0.44, 16);
-  chestCore.scale(1.16, 1.0, 0.72);
-  chestCore.translate(0, 0.23, 0.01);
-  poloGeos.push(chestCore);
-
-  const collar = new THREE.CylinderGeometry(0.088, 0.105, 0.068, 16);
-  collar.translate(0, 0.46, 0.0);
-  poloGeos.push(collar);
-  torsoPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(poloGeos)), poloMat));
-
-  // Tailored open-front Telemetry Jacket flanks & structured shoulder pads
-  const jacketGeos: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    const flank = new THREE.BoxGeometry(0.125, 0.43, 0.23);
-    flank.translate(sx * 0.135, 0.225, -0.005);
-    jacketGeos.push(flank);
-
-    const lapel = new THREE.BoxGeometry(0.052, 0.32, 0.036);
-    lapel.rotateZ(sx * -0.14);
-    lapel.translate(sx * 0.082, 0.28, 0.122);
-    jacketGeos.push(lapel);
-
-    const shoulderPad = new THREE.SphereGeometry(0.072, 12, 10);
-    shoulderPad.scale(1.05, 0.82, 0.90);
-    shoulderPad.translate(sx * 0.188, 0.39, 0.0);
-    jacketGeos.push(shoulderPad);
-  }
-  const backPanel = new THREE.BoxGeometry(0.36, 0.44, 0.08);
-  backPanel.translate(0, 0.23, -0.10);
-  jacketGeos.push(backPanel);
-  torsoPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(jacketGeos)), jacketMat));
-
-  // Cyan telemetry piping strips + laminated Aero Lead ID badge on left chest
-  const pipingGeos: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    const strip = new THREE.BoxGeometry(0.016, 0.36, 0.016);
-    strip.translate(sx * 0.108, 0.25, 0.128);
-    pipingGeos.push(strip);
-  }
-  const zipLine = new THREE.BoxGeometry(0.018, 0.28, 0.014);
-  zipLine.translate(0, 0.30, 0.136);
-  pipingGeos.push(zipLine);
-  torsoPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(pipingGeos)), trimPipingMat));
-
-  const idBadge = new THREE.Mesh(registry.track(new THREE.BoxGeometry(0.068, 0.044, 0.010)), badgeMat);
-  idBadge.position.set(0.12, 0.31, 0.132);
-  torsoPivot.add(idBadge);
-
-  // Sculpted neck
-  const neck = new THREE.Mesh(
-    registry.track(new THREE.CylinderGeometry(0.052, 0.064, 0.105, 14)),
-    skinMat,
-  );
-  neck.position.set(0, 0.495, 0.004);
-  torsoPivot.add(neck);
-
-  // =========================================================================
-  // SCULPTED HEAD, OPEN BRIGHT SMILING FACE, BACK-TILTED HAIR & HEADSET
-  // =========================================================================
-  const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.625, 0.010);
-  torsoPivot.add(headPivot);
-
-  // Head cranium (smooth oval proportion)
-  const craniumGeo = registry.track(new THREE.SphereGeometry(0.142, 22, 18));
-  craniumGeo.scale(0.92, 1.06, 0.96);
-  const headMesh = new THREE.Mesh(craniumGeo, skinMat);
-  headPivot.add(headMesh);
-
-  // Sculpted Nose (+Z face completely unobstructed!)
-  const noseGeo = registry.track(new THREE.ConeGeometry(0.020, 0.048, 10));
-  noseGeo.rotateX(Math.PI * 0.44);
-  const noseMesh = new THREE.Mesh(noseGeo, skinMat);
-  noseMesh.position.set(0, -0.010, 0.140);
-  headPivot.add(noseMesh);
-
-  // BACK-TILTED HAIR (CRITICAL: thetaLength = 0.46*PI <= 0.5*PI, tilted back rotX = -0.60, z = -0.045
-  // so forehead, brows, eyes, nose, and smiling mouth at +Z are 100% OPEN & BRIGHT!)
-  const hairCapGeo = new THREE.SphereGeometry(0.152, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.46);
-  hairCapGeo.scale(0.95, 1.04, 0.98);
-  hairCapGeo.rotateX(-0.62);
-  hairCapGeo.translate(0, 0.032, -0.042);
-
-  const hairBackGeo = new THREE.SphereGeometry(0.136, 16, 12);
-  hairBackGeo.scale(0.95, 0.96, 0.85);
-  hairBackGeo.translate(0, 0.002, -0.068);
-
-  const leftTempleGeo = new THREE.SphereGeometry(0.056, 10, 8);
-  leftTempleGeo.scale(0.55, 1.25, 0.92);
-  leftTempleGeo.translate(-0.118, 0.022, -0.040);
-
-  const rightTempleGeo = new THREE.SphereGeometry(0.056, 10, 8);
-  rightTempleGeo.scale(0.55, 1.25, 0.92);
-  rightTempleGeo.translate(0.118, 0.022, -0.040);
-
-  const mergedHairGeo = registry.track(
-    mergeGeometriesSimple([hairCapGeo, hairBackGeo, leftTempleGeo, rightTempleGeo]),
-  );
-  headPivot.add(new THREE.Mesh(mergedHairGeo, hairMat));
-
-  // Distinct 3D Eyes (White Sclera + Dark Iris + Bright White Catchlight) inside blinking eyeGroup
-  const eyeGroup = new THREE.Group();
-  eyeGroup.position.set(0, 0.018, 0.122);
-  headPivot.add(eyeGroup);
-
-  const scleraGeo = registry.track(new THREE.SphereGeometry(0.021, 12, 10));
-  const irisGeo = registry.track(new THREE.SphereGeometry(0.0128, 12, 10));
-  const catchGeo = registry.track(new THREE.SphereGeometry(0.0052, 8, 8));
-
-  for (const sx of [-1, 1]) {
-    const ex = sx * 0.045;
-    const sclera = new THREE.Mesh(scleraGeo, scleraMat);
-    sclera.position.set(ex, 0, 0);
-    eyeGroup.add(sclera);
-
-    const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.set(ex, 0, 0.0135);
-    eyeGroup.add(iris);
-
-    const catchlight = new THREE.Mesh(catchGeo, catchlightMat);
-    catchlight.position.set(ex + 0.0045, 0.0055, 0.0225);
-    eyeGroup.add(catchlight);
-  }
-
-  // Expressive Arched Eyebrows
-  const browGeos: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    const brow = new THREE.BoxGeometry(0.046, 0.011, 0.012);
-    brow.rotateZ(sx * -0.14);
-    brow.translate(sx * 0.046, 0.050, 0.126);
-    browGeos.push(brow);
-  }
-  headPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(browGeos)), hairMat));
-
-  // Warm Confident Smiling Mouth (upward-curved arc on +Z)
-  const smileGeo = registry.track(new THREE.TorusGeometry(0.030, 0.0068, 8, 16, Math.PI * 0.78));
-  const smileMesh = new THREE.Mesh(smileGeo, lipMat);
-  smileMesh.rotation.z = Math.PI + Math.PI * 0.11; // opens upward into a genuine smile!
-  smileMesh.position.set(0, -0.036, 0.130);
-  headPivot.add(smileMesh);
-
-  // Acoustic Aviation / Wind-Tunnel Telemetry Headset (over-head band + twin earcups + side boom mic)
-  const headsetGeos: THREE.BufferGeometry[] = [];
-  const bandGeo = new THREE.TorusGeometry(0.160, 0.014, 10, 24, Math.PI);
-  bandGeo.translate(0, 0.016, -0.008);
-  headsetGeos.push(bandGeo);
-
-  for (const sx of [-1, 1]) {
-    const cup = new THREE.CylinderGeometry(0.046, 0.044, 0.040, 16);
-    cup.rotateZ(Math.PI / 2);
-    cup.translate(sx * 0.144, 0.002, -0.008);
-    headsetGeos.push(cup);
-  }
-  // Curved slender boom mic arm from left earcup to cheek corner (never blocks mouth!)
-  const boomCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.144, -0.014, 0.002),
-    new THREE.Vector3(-0.140, -0.042, 0.088),
-    new THREE.Vector3(-0.072, -0.050, 0.138),
-  ]);
-  headsetGeos.push(new THREE.TubeGeometry(boomCurve, 12, 0.0055, 6, false));
-  const micFoam = new THREE.SphereGeometry(0.013, 10, 8);
-  micFoam.translate(-0.066, -0.050, 0.140);
-  headsetGeos.push(micFoam);
-
-  headPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(headsetGeos)), headsetMat));
-
-  // Glowing cyan comms LED rings on headset earcups
-  const ledRingGeos: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    const ring = new THREE.TorusGeometry(0.034, 0.0045, 8, 20);
-    ring.rotateY(Math.PI / 2);
-    ring.translate(sx * 0.165, 0.002, -0.008);
-    ledRingGeos.push(ring);
-  }
-  headPivot.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(ledRingGeos)), headsetLedMat));
-
-  // =========================================================================
-  // ARTICULATED LEFT & RIGHT ARMS + EXPRESSIVE HANDS
-  // =========================================================================
-  const buildArm = (side: -1 | 1) => {
-    const shoulderPivot = new THREE.Group();
-    shoulderPivot.position.set(side * 0.20, 0.385, 0.005);
-    torsoPivot.add(shoulderPivot);
-
-    const upperArm = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.054, 0.046, 0.26, 12)),
-      jacketMat,
-    );
-    upperArm.position.set(0, -0.13, 0);
-    shoulderPivot.add(upperArm);
-
-    const elbowPivot = new THREE.Group();
-    elbowPivot.position.set(0, -0.25, 0);
-    shoulderPivot.add(elbowPivot);
-
-    const forearm = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.044, 0.036, 0.24, 12)),
-      jacketMat,
-    );
-    forearm.position.set(0, -0.11, 0);
-    elbowPivot.add(forearm);
-
-    const cuff = new THREE.Mesh(
-      registry.track(new THREE.CylinderGeometry(0.039, 0.039, 0.024, 12)),
-      trimPipingMat,
-    );
-    cuff.position.set(0, -0.22, 0);
-    elbowPivot.add(cuff);
-
-    const hand = new THREE.Mesh(
-      registry.track(new THREE.SphereGeometry(0.042, 12, 10)),
-      skinMat,
-    );
-    hand.scale.set(0.85, 1.15, 0.65);
-    hand.position.set(0, -0.265, 0.015);
-    elbowPivot.add(hand);
-
-    return { shoulderPivot, elbowPivot };
-  };
-
-  const leftArm = buildArm(-1);
-  const rightArm = buildArm(1);
-
-  return {
-    root,
-    torsoPivot,
-    headPivot,
-    eyeGroup,
-    leftShoulderPivot: leftArm.shoulderPivot,
-    leftElbowPivot: leftArm.elbowPivot,
-    rightShoulderPivot: rightArm.shoulderPivot,
-    rightElbowPivot: rightArm.elbowPivot,
-    headsetLedMat,
-  };
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
 }
 
 /**
- * Master Wave 18 Living World builder for Vortex CFD Aero Wind Tunnel.
+ * Master Wave 21A Context-Authentic Wind-Tunnel Instrumentation Builder.
  */
 export function buildLivingTunnelActors(
   mats: LivingTunnelMaterials,
   registry: DisposableRegistry,
 ): LivingTunnelActorsHandle {
   const root = new THREE.Group();
-  root.name = "wave18-living-tunnel-actors";
+  root.name = "wave21-f1-wind-tunnel-instrumentation";
 
-  // Shared high-craft PBR materials
+  // Shared Motorsport-Grade PBR Materials (ZERO PointLights, calibrated for Studio + Schlieren!)
   const titaniumMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: "#94a3b8",
+      color: "#9fb0c4",
       map: mats.brushedTitanium.map,
       normalMap: mats.brushedTitanium.normalMap,
       roughnessMap: mats.brushedTitanium.roughnessMap,
       metalness: 0.88,
       roughness: 0.24,
-      envMapIntensity: 1.4,
+      envMapIntensity: 1.45,
     }),
   );
   const chromeRamMat = registry.track(
     new THREE.MeshStandardMaterial({
       color: "#e2edf8",
       metalness: 0.96,
-      roughness: 0.12,
+      roughness: 0.10,
       envMapIntensity: 1.65,
     }),
   );
   const carbonHousingMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: "#1e293b",
+      color: "#1b2535",
       map: mats.forgedCarbon.map,
       normalMap: mats.forgedCarbon.normalMap,
       roughnessMap: mats.forgedCarbon.roughnessMap,
-      metalness: 0.42,
-      roughness: 0.44,
+      metalness: 0.46,
+      roughness: 0.38,
+      envMapIntensity: 1.35,
     }),
   );
-  const galleryInteriorMat = registry.track(
+  const anodizedOrangeMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: "#1a2942",
-      emissive: "#0f213b",
-      emissiveIntensity: 0.55,
-      roughness: 0.62,
-      metalness: 0.22,
+      color: "#f97316",
+      emissive: "#4a1704",
+      emissiveIntensity: 0.22,
+      metalness: 0.78,
+      roughness: 0.22,
+      envMapIntensity: 1.55,
     }),
   );
-  const galleryGlassMat = registry.track(
+  const darkBilletMat = registry.track(
     new THREE.MeshStandardMaterial({
-      color: "#93c5fd",
-      transparent: true,
-      opacity: 0.10,
-      roughness: 0.08,
-      metalness: 0.30,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  const galleryBezelLedMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#22d3ee").multiplyScalar(1.35),
-      toneMapped: false,
-    }),
-  );
-  const gallerySoffitMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#e0f4ff").multiplyScalar(1.25),
-      toneMapped: false,
+      color: "#0f172a",
+      metalness: 0.65,
+      roughness: 0.40,
+      envMapIntensity: 1.2,
     }),
   );
 
   // =========================================================================
-  // 1. ILLUMINATED OBSERVATION GALLERY + DUAL TELEMETRY CONSOLE + CHIEF ENGINEER
+  // 1. PRIMARY ACTOR: ARTICULATED OVERHEAD 5-HOLE PITOT-STATIC AERO-RAKE ROBOTIC GANTRY
   // =========================================================================
-  const galleryGroup = new THREE.Group();
-  galleryGroup.name = "illuminated-observation-gallery";
-  // Positioned cleanly in -Z bay between portal arches x=-2.4 and x=0.0, angled toward car & ISO camera!
-  galleryGroup.position.set(-1.18, 0.0, -2.66);
-  galleryGroup.rotation.y = 0.26;
-  root.add(galleryGroup);
+  const pitotGantryGroup = new THREE.Group();
+  pitotGantryGroup.name = "overhead-pitot-rake-robotic-gantry";
+  root.add(pitotGantryGroup);
 
-  // Architectural plinth, side walls, roof hood & carbon desk (merged for low draw calls)
-  const podCarbonGeos: THREE.BufferGeometry[] = [];
-  const plinth = new THREE.BoxGeometry(2.06, 0.16, 1.10);
-  plinth.translate(0, 0.08, 0);
-  podCarbonGeos.push(plinth);
+  const gantryStatusLedMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#22d3ee").multiplyScalar(1.45),
+      toneMapped: false,
+    }),
+  );
+  const pitotTipPrimaryMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#22d3ee").multiplyScalar(1.75),
+      toneMapped: false,
+    }),
+  );
+  const pitotTipAccentMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#fbbf24").multiplyScalar(1.75),
+      toneMapped: false,
+    }),
+  );
 
-  const lowerWall = new THREE.BoxGeometry(2.02, 0.66, 0.12);
-  lowerWall.translate(0, 0.49, 0.46);
-  podCarbonGeos.push(lowerWall);
+  // 1a. Fixed Ceiling-Suspended Longitudinal Traverse Track (y = 2.26m, z = -1.62m)
+  const railCarbonGeos: THREE.BufferGeometry[] = [];
+  const railTitaniumGeos: THREE.BufferGeometry[] = [];
+  const railChromeGeos: THREE.BufferGeometry[] = [];
+  const railOrangeGeos: THREE.BufferGeometry[] = [];
 
-  const roofCap = new THREE.BoxGeometry(2.12, 0.14, 1.18);
-  roofCap.translate(0, 2.04, 0.02);
-  podCarbonGeos.push(roofCap);
+  // Main 6.1m carbon structural gantry spine beam
+  const mainBeam = new THREE.BoxGeometry(6.15, 0.14, 0.18);
+  mainBeam.translate(-0.38, 2.26, GANTRY_RAIL_Z);
+  railCarbonGeos.push(mainBeam);
 
-  // Ergonomic telemetry console desk inside gallery
-  const deskTop = new THREE.BoxGeometry(1.78, 0.06, 0.44);
-  deskTop.translate(0, 0.80, 0.24);
-  podCarbonGeos.push(deskTop);
+  // Twin gleaming chrome cylindrical linear guide rails (upper & lower face)
+  for (const dy of [-0.095, 0.095]) {
+    const guideRod = new THREE.CylinderGeometry(0.020, 0.020, 6.08, 12);
+    guideRod.rotateZ(Math.PI / 2);
+    guideRod.translate(-0.38, 2.26 + dy, GANTRY_RAIL_Z + 0.095);
+    railChromeGeos.push(guideRod);
+  }
 
-  // High-back racing telemetry chair behind Engineer
-  const seatBack = new THREE.BoxGeometry(0.46, 0.68, 0.09);
-  seatBack.rotateX(-0.08);
-  seatBack.translate(0, 0.96, -0.25);
-  podCarbonGeos.push(seatBack);
-  const seatPan = new THREE.BoxGeometry(0.48, 0.08, 0.44);
-  seatPan.translate(0, 0.56, -0.06);
-  podCarbonGeos.push(seatPan);
+  // Precision machined titanium rack rail along the front face
+  const rackStrip = new THREE.BoxGeometry(6.02, 0.036, 0.028);
+  rackStrip.translate(-0.38, 2.26, GANTRY_RAIL_Z + 0.102);
+  railTitaniumGeos.push(rackStrip);
 
-  const podCarbonMesh = new THREE.Mesh(
-    registry.track(mergeGeometriesSimple(podCarbonGeos)),
+  // Anodized-orange CNC end-stop bumper blocks at both rail ends
+  for (const ex of [-3.44, 2.68]) {
+    const endStop = new THREE.BoxGeometry(0.11, 0.24, 0.26);
+    endStop.translate(ex, 2.26, GANTRY_RAIL_Z + 0.02);
+    railOrangeGeos.push(endStop);
+  }
+
+  // 3 Ceiling Suspension A-Frame Drop-Pylon Trusses rising to tunnel ceiling (y = 5.10m)
+  for (const px of [-2.95, -0.55, 1.85]) {
+    for (const dx of [-0.14, 0.14]) {
+      const strut = new THREE.CylinderGeometry(0.028, 0.034, 2.86, 10);
+      strut.translate(px + dx, 3.70, GANTRY_RAIL_Z);
+      railCarbonGeos.push(strut);
+    }
+    // Diagonal titanium cross-braces stiffening the ceiling pylon
+    for (const braceY of [2.95, 3.85, 4.65]) {
+      const cross = new THREE.CylinderGeometry(0.014, 0.014, 0.34, 8);
+      cross.rotateZ(Math.PI / 2);
+      cross.translate(px, braceY, GANTRY_RAIL_Z);
+      railTitaniumGeos.push(cross);
+    }
+    // Anodized-orange CNC clamp saddle anchoring beam to ceiling pylon
+    const clampSaddle = new THREE.BoxGeometry(0.38, 0.12, 0.24);
+    clampSaddle.translate(px, 2.38, GANTRY_RAIL_Z);
+    railOrangeGeos.push(clampSaddle);
+  }
+
+  const railCarbonMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(railCarbonGeos)),
     carbonHousingMat,
   );
-  podCarbonMesh.castShadow = true;
-  podCarbonMesh.receiveShadow = true;
-  galleryGroup.add(podCarbonMesh);
+  railCarbonMesh.castShadow = true;
+  pitotGantryGroup.add(railCarbonMesh);
+  pitotGantryGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(railTitaniumGeos)), titaniumMat),
+  );
+  pitotGantryGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(railChromeGeos)), chromeRamMat),
+  );
+  pitotGantryGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(railOrangeGeos)), anodizedOrangeMat),
+  );
 
-  // Illuminated gallery interior backboard & side acoustics (gives warm contrast behind Engineer!)
-  const interiorGeos: THREE.BufferGeometry[] = [];
-  const backWall = new THREE.BoxGeometry(1.94, 1.82, 0.08);
-  backWall.translate(0, 1.07, -0.50);
-  interiorGeos.push(backWall);
-  for (const sx of [-1, 1]) {
-    const sideWall = new THREE.BoxGeometry(0.08, 1.82, 1.02);
-    sideWall.translate(sx * 0.96, 1.07, -0.02);
-    interiorGeos.push(sideWall);
+  // 1b. Motorized X-Axis Servo Carriage (slides smoothly along gantry X)
+  const gantryCarriageGroup = new THREE.Group();
+  gantryCarriageGroup.name = "pitot-gantry-carriage";
+  gantryCarriageGroup.position.set(0.66, 2.26, GANTRY_RAIL_Z);
+  pitotGantryGroup.add(gantryCarriageGroup);
+
+  const carriageCarbonGeos: THREE.BufferGeometry[] = [];
+  const carriageBody = new THREE.BoxGeometry(0.56, 0.24, 0.34);
+  carriageBody.translate(0, 0.0, 0.03);
+  carriageCarbonGeos.push(carriageBody);
+  const topDriveBox = new THREE.BoxGeometry(0.40, 0.12, 0.24);
+  topDriveBox.translate(0, 0.18, 0.02);
+  carriageCarbonGeos.push(topDriveBox);
+  const carriageCarbonMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(carriageCarbonGeos)),
+    carbonHousingMat,
+  );
+  carriageCarbonMesh.castShadow = true;
+  gantryCarriageGroup.add(carriageCarbonMesh);
+
+  // Anodized-orange CNC servo cheek plates & shoulder turret collar
+  const carriageOrangeGeos: THREE.BufferGeometry[] = [];
+  for (const sx of [-0.28, 0.28]) {
+    const cheek = new THREE.BoxGeometry(0.055, 0.27, 0.37);
+    cheek.translate(sx, 0, 0.03);
+    carriageOrangeGeos.push(cheek);
   }
-  galleryGroup.add(
-    new THREE.Mesh(registry.track(mergeGeometriesSimple(interiorGeos)), galleryInteriorMat),
+  const shoulderTurret = new THREE.CylinderGeometry(0.105, 0.095, 0.13, 18);
+  shoulderTurret.translate(0, -0.15, 0.04);
+  carriageOrangeGeos.push(shoulderTurret);
+  gantryCarriageGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(carriageOrangeGeos)), anodizedOrangeMat),
   );
 
-  // Brushed Titanium Window Mullion Frame & Console Bezels (merged -> 1 draw call!)
-  const frameGeos: THREE.BufferGeometry[] = [];
-  for (const sx of [-1, 1]) {
-    const post = new THREE.BoxGeometry(0.065, 1.24, 0.075);
-    post.rotateX(-0.08);
-    post.translate(sx * 0.98, 1.38, 0.51);
-    frameGeos.push(post);
+  // Twin brushed-titanium brushless servo motor cans on carriage top
+  const carriageTiGeos: THREE.BufferGeometry[] = [];
+  for (const sx of [-0.14, 0.14]) {
+    const servoCan = new THREE.CylinderGeometry(0.055, 0.055, 0.20, 14);
+    servoCan.rotateZ(Math.PI / 2);
+    servoCan.translate(sx, 0.22, 0.14);
+    carriageTiGeos.push(servoCan);
   }
-  const topMullion = new THREE.BoxGeometry(2.04, 0.065, 0.085);
-  topMullion.translate(0, 1.96, 0.56);
-  frameGeos.push(topMullion);
-  const botMullion = new THREE.BoxGeometry(2.04, 0.055, 0.085);
-  botMullion.translate(0, 0.80, 0.46);
-  frameGeos.push(botMullion);
+  gantryCarriageGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(carriageTiGeos)), titaniumMat),
+  );
 
-  // Monitor stands flanking left & right of Engineer
-  for (const sx of [-1, 1]) {
-    const stand = new THREE.CylinderGeometry(0.022, 0.032, 0.18, 10);
-    stand.translate(sx * 0.62, 0.90, 0.24);
-    frameGeos.push(stand);
+  // Phase-synced glowing telemetry LED strip on front of carriage
+  const carriageLed = new THREE.Mesh(
+    registry.track(new THREE.BoxGeometry(0.46, 0.032, 0.024)),
+    gantryStatusLedMat,
+  );
+  carriageLed.position.set(0, 0.04, 0.21);
+  gantryCarriageGroup.add(carriageLed);
+
+  // 1c. Analytic 2-Link Planar IK Articulated Carbon Arm (L1 = 0.96m, L2 = 0.94m)
+  const ARM_L1 = 0.96;
+  const ARM_L2 = 0.94;
+
+  const gantryUpperArmPivot = new THREE.Group();
+  gantryUpperArmPivot.name = "pitot-gantry-upper-arm";
+  gantryUpperArmPivot.position.set(0, GANTRY_SHOULDER_Y - 2.26, 0.04); // world y = 2.12
+  gantryCarriageGroup.add(gantryUpperArmPivot);
+
+  // Shoulder horizontal harmonic-drive axle drum (anodized orange)
+  const shoulderDrumGeo = registry.track(new THREE.CylinderGeometry(0.082, 0.082, 0.22, 18));
+  shoulderDrumGeo.rotateZ(Math.PI / 2);
+  gantryUpperArmPivot.add(new THREE.Mesh(shoulderDrumGeo, anodizedOrangeMat));
+
+  // Upper twin-spar forged-carbon airfoil boom (y = 0 -> -ARM_L1)
+  const upperCarbonGeos: THREE.BufferGeometry[] = [];
+  for (const sx of [-0.068, 0.068]) {
+    const spar = new THREE.BoxGeometry(0.042, ARM_L1, 0.095);
+    spar.translate(sx, -ARM_L1 * 0.5, 0);
+    upperCarbonGeos.push(spar);
   }
-  galleryGroup.add(new THREE.Mesh(registry.track(mergeGeometriesSimple(frameGeos)), titaniumMat));
-
-  // Angled Smoked-Glass Observation Window (crystal-clear alpha so Engineer face pops!)
-  const glassPane = new THREE.Mesh(
-    registry.track(new THREE.PlaneGeometry(1.90, 1.14)),
-    galleryGlassMat,
+  const upperArmMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(upperCarbonGeos)),
+    carbonHousingMat,
   );
-  glassPane.position.set(0, 1.38, 0.51);
-  glassPane.rotation.x = -0.08;
-  glassPane.renderOrder = 6;
-  galleryGroup.add(glassPane);
+  upperArmMesh.castShadow = true;
+  gantryUpperArmPivot.add(upperArmMesh);
 
-  // Illuminated Interior Overhead Studio Soffit & Phase-Synced Top/Desk LED Bezel Bars
-  const soffitStrip = new THREE.Mesh(
-    registry.track(new THREE.PlaneGeometry(1.78, 0.34)),
-    gallerySoffitMat,
-  );
-  soffitStrip.rotation.x = Math.PI / 2;
-  soffitStrip.position.set(0, 1.95, 0.06);
-  galleryGroup.add(soffitStrip);
-
-  const bezelLedGeos: THREE.BufferGeometry[] = [];
-  const topLed = new THREE.BoxGeometry(1.98, 0.032, 0.036);
-  topLed.translate(0, 2.02, 0.61);
-  bezelLedGeos.push(topLed);
-  const deskLed = new THREE.BoxGeometry(1.74, 0.022, 0.024);
-  deskLed.translate(0, 0.82, 0.46);
-  bezelLedGeos.push(deskLed);
-  // Tactile illuminated console keyboard / Mach telemetry pad
-  const padLed = new THREE.BoxGeometry(0.46, 0.012, 0.16);
-  padLed.translate(0, 0.836, 0.22);
-  bezelLedGeos.push(padLed);
-  galleryGroup.add(
-    new THREE.Mesh(registry.track(mergeGeometriesSimple(bezelLedGeos)), galleryBezelLedMat),
+  // Titanium stiffening cross-ribs + anodized-orange counterbalance damper along upper arm
+  const upperTiGeos: THREE.BufferGeometry[] = [];
+  for (const ry of [-0.22, -0.48, -0.74]) {
+    const rib = new THREE.CylinderGeometry(0.016, 0.016, 0.16, 10);
+    rib.rotateZ(Math.PI / 2);
+    rib.translate(0, ry, 0);
+    upperTiGeos.push(rib);
+  }
+  gantryUpperArmPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(upperTiGeos)), titaniumMat),
   );
 
-  // Dual Glowing Lift/Drag/Mach & PIV Telemetry Screens (angled flanking left & right of Engineer)
-  const screenTexLeft = createTelemetryScreenTexture("polar", registry);
-  const screenTexRight = createTelemetryScreenTexture("piv", registry);
-  const screenMatLeft = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#ffffff",
-      map: screenTexLeft,
-      emissive: "#ffffff",
-      emissiveMap: screenTexLeft,
-      emissiveIntensity: 1.05,
-      roughness: 0.22,
-      metalness: 0.1,
-      side: THREE.DoubleSide,
-    }),
+  const damperCyl = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.026, 0.026, 0.58, 12)),
+    anodizedOrangeMat,
   );
-  const screenMatRight = registry.track(
-    new THREE.MeshStandardMaterial({
-      color: "#ffffff",
-      map: screenTexRight,
-      emissive: "#ffffff",
-      emissiveMap: screenTexRight,
-      emissiveIntensity: 1.05,
-      roughness: 0.22,
-      metalness: 0.1,
-      side: THREE.DoubleSide,
-    }),
+  damperCyl.position.set(0, -0.42, 0.068);
+  gantryUpperArmPivot.add(damperCyl);
+
+  // Elbow Harmonic-Drive Knuckle Pivot (at bottom of upper arm y = -ARM_L1)
+  const gantryElbowPivot = new THREE.Group();
+  gantryElbowPivot.name = "pitot-gantry-elbow";
+  gantryElbowPivot.position.set(0, -ARM_L1, 0);
+  gantryUpperArmPivot.add(gantryElbowPivot);
+
+  const elbowDrumGeo = registry.track(new THREE.CylinderGeometry(0.076, 0.076, 0.21, 18));
+  elbowDrumGeo.rotateZ(Math.PI / 2);
+  gantryElbowPivot.add(new THREE.Mesh(elbowDrumGeo, anodizedOrangeMat));
+
+  // Glowing cyan/gold rotary encoder rings flanking elbow joint
+  const encoderGeos: THREE.BufferGeometry[] = [];
+  for (const sx of [-0.112, 0.112]) {
+    const ring = new THREE.TorusGeometry(0.056, 0.009, 8, 22);
+    ring.rotateY(Math.PI / 2);
+    ring.translate(sx, 0, 0);
+    encoderGeos.push(ring);
+  }
+  gantryElbowPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(encoderGeos)), gantryStatusLedMat),
   );
 
-  const monitorGeo = registry.track(new THREE.BoxGeometry(0.48, 0.30, 0.022));
-  const leftMonitor = new THREE.Mesh(monitorGeo, screenMatLeft);
-  leftMonitor.position.set(-0.62, 1.04, 0.24);
-  leftMonitor.rotation.set(-0.14, 0.24, 0);
-  galleryGroup.add(leftMonitor);
+  // Lower tapered forged-carbon forearm boom (y = 0 -> -ARM_L2)
+  const forearmCarbonGeos: THREE.BufferGeometry[] = [];
+  const forearmMain = new THREE.CylinderGeometry(0.044, 0.032, ARM_L2, 12);
+  forearmMain.scale(1.55, 1.0, 0.72); // streamlined airfoil cross-section!
+  forearmMain.translate(0, -ARM_L2 * 0.5, 0);
+  forearmCarbonGeos.push(forearmMain);
+  const forearmMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(forearmCarbonGeos)),
+    carbonHousingMat,
+  );
+  forearmMesh.castShadow = true;
+  gantryElbowPivot.add(forearmMesh);
 
-  const rightMonitor = new THREE.Mesh(monitorGeo, screenMatRight);
-  rightMonitor.position.set(0.62, 1.04, 0.24);
-  rightMonitor.rotation.set(-0.14, -0.24, 0);
-  galleryGroup.add(rightMonitor);
+  // Anodized-orange umbilical pressure conduit & titanium collar clamps on forearm
+  const forearmAccentGeos: THREE.BufferGeometry[] = [];
+  const conduit = new THREE.CylinderGeometry(0.014, 0.014, ARM_L2 * 0.88, 10);
+  conduit.translate(-0.045, -ARM_L2 * 0.5, -0.028);
+  forearmAccentGeos.push(conduit);
+  for (const cy of [-0.26, -0.58]) {
+    const collar = new THREE.BoxGeometry(0.11, 0.032, 0.085);
+    collar.translate(0, cy, 0);
+    forearmAccentGeos.push(collar);
+  }
+  gantryElbowPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(forearmAccentGeos)), anodizedOrangeMat),
+  );
 
-  // Mount Sculpted 3D Chief Aerodynamics Engineer centered between the two glowing monitors!
-  const engineer = buildChiefAeroEngineer(registry);
-  engineer.root.position.set(0, 0.16, -0.04);
-  engineer.root.scale.setScalar(1.14);
-  galleryGroup.add(engineer.root);
+  // 1d. Wrist Servo Pivot & 5-Hole Pitot-Static Aero-Rake Grid (15 Glowing Pressure Sensors!)
+  const gantryWristPivot = new THREE.Group();
+  gantryWristPivot.name = "pitot-gantry-wrist";
+  gantryWristPivot.position.set(0, -ARM_L2, 0);
+  gantryElbowPivot.add(gantryWristPivot);
+
+  const wristBlock = new THREE.Mesh(
+    registry.track(new THREE.BoxGeometry(0.14, 0.11, 0.14)),
+    anodizedOrangeMat,
+  );
+  gantryWristPivot.add(wristBlock);
+
+  const pitotRakeHeadGroup = new THREE.Group();
+  pitotRakeHeadGroup.name = "five-hole-pitot-static-aero-rake";
+  gantryWristPivot.add(pitotRakeHeadGroup);
+
+  const rakeCarbonGeos: THREE.BufferGeometry[] = [];
+  const rakeOrangeGeos: THREE.BufferGeometry[] = [];
+  const rakeTiGeos: THREE.BufferGeometry[] = [];
+  const tipPrimaryGeos: THREE.BufferGeometry[] = [];
+  const tipAccentGeos: THREE.BufferGeometry[] = [];
+
+  // 3 streamlined vertical carbon aero-rake struts spanning z = -0.26, 0.0, +0.26
+  const rakeCols = [-0.26, 0.0, 0.26] as const;
+  const rakeRows = [-0.28, -0.14, 0.0, 0.14, 0.28] as const;
+
+  for (const cz of rakeCols) {
+    const strut = new THREE.CylinderGeometry(0.015, 0.015, 0.72, 10);
+    strut.scale(1.8, 1.0, 0.55);
+    strut.translate(0.04, 0, cz);
+    rakeCarbonGeos.push(strut);
+  }
+  // Top & bottom carbon aerodynamic end-bars framing the 5x3 rake
+  for (const ty of [-0.36, 0.36]) {
+    const bar = new THREE.BoxGeometry(0.056, 0.026, 0.58);
+    bar.translate(0.04, ty, 0);
+    rakeCarbonGeos.push(bar);
+    // Anodized-orange CNC corner brackets
+    for (const cz of [-0.27, 0.27]) {
+      const corner = new THREE.BoxGeometry(0.072, 0.044, 0.046);
+      corner.translate(0.04, ty, cz);
+      rakeOrangeGeos.push(corner);
+    }
+  }
+  // Miniature ESP-64HD Pressure-Transducer Multiplexer Pod behind center strut
+  const muxPod = new THREE.BoxGeometry(0.14, 0.22, 0.14);
+  muxPod.translate(-0.08, 0.0, 0.0);
+  rakeCarbonGeos.push(muxPod);
+  const muxPlate = new THREE.BoxGeometry(0.025, 0.18, 0.16);
+  muxPlate.translate(-0.155, 0.0, 0.0);
+  rakeOrangeGeos.push(muxPlate);
+
+  // 15 Precision 5-Hole Kiel/Pitot-Static Probe Needles pointing upstream (+X) into airflow!
+  let tipIdx = 0;
+  for (const ry of rakeRows) {
+    for (const cz of rakeCols) {
+      // Machined titanium Pitot needle barrel + Kiel shroud
+      const needle = new THREE.CylinderGeometry(0.007, 0.010, 0.24, 8);
+      needle.rotateZ(Math.PI / 2);
+      needle.translate(0.16, ry, cz);
+      rakeTiGeos.push(needle);
+
+      const shroud = new THREE.CylinderGeometry(0.016, 0.014, 0.048, 10);
+      shroud.rotateZ(Math.PI / 2);
+      shroud.translate(0.255, ry, cz);
+      rakeTiGeos.push(shroud);
+
+      // Glowing 5-hole pressure-sensor tip + stagnation micro-ring (alternating primary/accent)
+      const tipSphere = new THREE.SphereGeometry(0.019, 10, 8);
+      tipSphere.translate(0.292, ry, cz);
+      const tipRing = new THREE.TorusGeometry(0.025, 0.0045, 6, 16);
+      tipRing.rotateY(Math.PI / 2);
+      tipRing.translate(0.278, ry, cz);
+
+      if (tipIdx % 2 === 0) {
+        tipPrimaryGeos.push(tipSphere, tipRing);
+      } else {
+        tipAccentGeos.push(tipSphere, tipRing);
+      }
+      tipIdx += 1;
+    }
+  }
+
+  pitotRakeHeadGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(rakeCarbonGeos)), carbonHousingMat),
+  );
+  pitotRakeHeadGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(rakeOrangeGeos)), anodizedOrangeMat),
+  );
+  pitotRakeHeadGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(rakeTiGeos)), titaniumMat),
+  );
+  pitotRakeHeadGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(tipPrimaryGeos)), pitotTipPrimaryMat),
+  );
+  pitotRakeHeadGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(tipAccentGeos)), pitotTipAccentMat),
+  );
+
+  // Live Holographic Wake-Pressure Matrix Veil stretched across the 5x3 rake frame
+  const pitotWakeMatrixMat = createPitotWakeMatrixMaterial(registry);
+  const pitotWakeGridMesh = new THREE.Mesh(
+    registry.track(new THREE.PlaneGeometry(0.54, 0.70)),
+    pitotWakeMatrixMat,
+  );
+  pitotWakeGridMesh.rotation.y = Math.PI / 2;
+  pitotWakeGridMesh.position.set(0.14, 0, 0);
+  pitotWakeGridMesh.renderOrder = 6;
+  pitotRakeHeadGroup.add(pitotWakeGridMesh);
 
   // =========================================================================
-  // 2. ARTICULATED TITANIUM SMOKE-RAKE INJECTOR MAST & 7-STREAM SMOKE PLUMES
+  // 2. SECONDARY ACTOR A: MOTORIZED 9-NOZZLE SMOKE-STREAMLINE RAKE COMB
   // =========================================================================
   const smokeRakeGroup = new THREE.Group();
-  smokeRakeGroup.name = "titanium-smoke-rake-injector";
+  smokeRakeGroup.name = "motorized-smoke-streamline-rake";
   root.add(smokeRakeGroup);
 
   const nozzleLedMat = registry.track(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#67e8f9").multiplyScalar(1.5),
+      color: new THREE.Color("#67e8f9").multiplyScalar(1.55),
       toneMapped: false,
     }),
   );
 
-  const rakeStructGeos: THREE.BufferGeometry[] = [];
-  // Floor motorized transverse rail at x = +2.58 (clearly visible upstream of front wing!)
-  const railBase = new THREE.BoxGeometry(0.16, 0.045, 2.38);
-  railBase.translate(2.58, 0.022, -0.08);
-  rakeStructGeos.push(railBase);
+  // Fixed floor transverse rail & streamlined vertical mast at x = +2.56, z = -1.14
+  const rakeFixedTiGeos: THREE.BufferGeometry[] = [];
+  const rakeFixedOrangeGeos: THREE.BufferGeometry[] = [];
 
-  // Vertical streamlined titanium mast standing cleanly on -Z side (z = -1.04) so nose/front wing stay 100% clear!
-  const mastBase = new THREE.BoxGeometry(0.28, 0.16, 0.28);
-  mastBase.translate(2.58, 0.10, -1.04);
-  rakeStructGeos.push(mastBase);
+  const railBase = new THREE.BoxGeometry(0.18, 0.048, 2.48);
+  railBase.translate(2.58, 0.024, -0.06);
+  rakeFixedTiGeos.push(railBase);
 
-  const mastPillar = new THREE.CylinderGeometry(0.044, 0.060, 1.38, 12);
-  mastPillar.scale(1.65, 1.0, 0.65); // streamlined airfoil cross-section!
-  mastPillar.translate(2.58, 0.78, -1.04);
-  rakeStructGeos.push(mastPillar);
+  const mastBase = new THREE.BoxGeometry(0.30, 0.16, 0.30);
+  mastBase.translate(2.58, 0.10, -1.14);
+  rakeFixedOrangeGeos.push(mastBase);
 
-  // Articulated cantilever upper boom reaching across freestream at y = 1.24
-  const topArm = new THREE.CylinderGeometry(0.028, 0.034, 1.88, 10);
+  const mastPillar = new THREE.CylinderGeometry(0.044, 0.058, 1.48, 12);
+  mastPillar.scale(1.65, 1.0, 0.65);
+  mastPillar.translate(2.58, 0.84, -1.14);
+  rakeFixedTiGeos.push(mastPillar);
+
+  // Vertical chrome actuator lead-screw alongside mast
+  const leadScrew = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.015, 0.015, 1.38, 10)),
+    chromeRamMat,
+  );
+  leadScrew.position.set(2.65, 0.82, -1.14);
+  smokeRakeGroup.add(leadScrew);
+
+  const rakeFixedMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(rakeFixedTiGeos)),
+    titaniumMat,
+  );
+  rakeFixedMesh.castShadow = true;
+  smokeRakeGroup.add(rakeFixedMesh);
+  smokeRakeGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(rakeFixedOrangeGeos)), anodizedOrangeMat),
+  );
+
+  // Motorized Vertical Comb Assembly (translates smoothly along Y with frame.smokeRakeLiftY)
+  const smokeCombPivot = new THREE.Group();
+  smokeCombPivot.name = "smoke-rake-motorized-comb";
+  smokeRakeGroup.add(smokeCombPivot);
+
+  const combTiGeos: THREE.BufferGeometry[] = [];
+  const combOrangeGeos: THREE.BufferGeometry[] = [];
+  const nozzleTipGeos: THREE.BufferGeometry[] = [];
+
+  // Anodized-orange CNC elevator collar riding mast
+  const elevatorCollar = new THREE.BoxGeometry(0.18, 0.16, 0.20);
+  elevatorCollar.translate(2.58, 1.24, -1.14);
+  combOrangeGeos.push(elevatorCollar);
+
+  // Cantilever overhead distribution boom reaching across freestream
+  const topArm = new THREE.CylinderGeometry(0.028, 0.034, 2.02, 10);
   topArm.rotateX(Math.PI / 2);
-  topArm.translate(2.58, 1.24, -0.12);
-  rakeStructGeos.push(topArm);
+  topArm.translate(2.56, 1.24, -0.18);
+  combTiGeos.push(topArm);
 
-  // Precision vertical aero smoke-comb airfoil spines suspended upstream at x = +2.54
-  const combSpineLeft = new THREE.CylinderGeometry(0.018, 0.022, 0.98, 10);
-  combSpineLeft.scale(1.6, 1.0, 0.55);
-  combSpineLeft.translate(2.54, 0.74, -0.44);
-  rakeStructGeos.push(combSpineLeft);
+  // 3 vertical airfoil smoke-comb spines at z = -0.48, 0.0, +0.48
+  const combSpinesZ = [-0.48, 0.0, 0.48] as const;
+  for (const sz of combSpinesZ) {
+    const spine = new THREE.CylinderGeometry(0.018, 0.022, 1.06, 10);
+    spine.scale(1.65, 1.0, 0.55);
+    spine.translate(2.54, 0.72, sz);
+    combTiGeos.push(spine);
 
-  const combSpineCenter = new THREE.CylinderGeometry(0.020, 0.022, 1.02, 10);
-  combSpineCenter.scale(1.6, 1.0, 0.55);
-  combSpineCenter.translate(2.54, 0.72, 0.0);
-  rakeStructGeos.push(combSpineCenter);
+    const mountClamp = new THREE.BoxGeometry(0.068, 0.055, 0.055);
+    mountClamp.translate(2.54, 1.24, sz);
+    combOrangeGeos.push(mountClamp);
+  }
 
-  const combSpineRight = new THREE.CylinderGeometry(0.018, 0.022, 0.98, 10);
-  combSpineRight.scale(1.6, 1.0, 0.55);
-  combSpineRight.translate(2.54, 0.74, 0.44);
-  rakeStructGeos.push(combSpineRight);
-
-  // 7 precision smoke injector nozzle tips spanning height & width upstream of the Formula car
+  // 9 precision smoke injector nozzles (3 vertical tiers x 3 spanwise spines)
   const nozzleCoords: readonly [number, number, number][] = [
-    [2.50, 0.24, -0.44],
-    [2.50, 0.58, -0.44],
-    [2.50, 0.28, 0.0],
-    [2.50, 0.54, 0.0],
-    [2.50, 0.84, 0.0],
-    [2.50, 0.24, 0.44],
-    [2.50, 0.58, 0.44],
+    [2.50, 0.22, -0.48],
+    [2.50, 0.50, -0.48],
+    [2.50, 0.78, -0.48],
+    [2.50, 0.24, 0.0],
+    [2.50, 0.52, 0.0],
+    [2.50, 0.82, 0.0],
+    [2.50, 0.22, 0.48],
+    [2.50, 0.50, 0.48],
+    [2.50, 0.78, 0.48],
   ];
   const nozzleVectors = nozzleCoords.map(([x, y, z]) => new THREE.Vector3(x, y, z));
-  const nozzleTipGeos: THREE.BufferGeometry[] = [];
 
   for (const [nx, ny, nz] of nozzleCoords) {
     const barrel = new THREE.CylinderGeometry(0.010, 0.014, 0.16, 8);
     barrel.rotateZ(Math.PI / 2);
     barrel.translate(nx + 0.06, ny, nz);
-    rakeStructGeos.push(barrel);
+    combTiGeos.push(barrel);
 
-    const glowTip = new THREE.SphereGeometry(0.026, 10, 8);
+    const glowTip = new THREE.SphereGeometry(0.025, 10, 8);
     glowTip.translate(nx - 0.02, ny, nz);
     nozzleTipGeos.push(glowTip);
   }
 
-  const rakeMesh = new THREE.Mesh(
-    registry.track(mergeGeometriesSimple(rakeStructGeos)),
+  const combMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(combTiGeos)),
     titaniumMat,
   );
-  rakeMesh.castShadow = true;
-  smokeRakeGroup.add(rakeMesh);
-
-  const nozzleTipsMesh = new THREE.Mesh(
-    registry.track(mergeGeometriesSimple(nozzleTipGeos)),
-    nozzleLedMat,
+  combMesh.castShadow = true;
+  smokeCombPivot.add(combMesh);
+  smokeCombPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(combOrangeGeos)), anodizedOrangeMat),
   );
-  smokeRakeGroup.add(nozzleTipsMesh);
+  smokeCombPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(nozzleTipGeos)), nozzleLedMat),
+  );
 
-  // 7-Stream Custom GLSL Animated Smoke-Rake Plumes (1 draw call!)
+  // 9-Stream Custom GLSL Animated Smoke-Rake Plumes (1 draw call!)
   const smokePlumeMat = createSmokeRakePlumeMaterial(registry);
   const smokePlumeGeo = registry.track(buildSmokeRakePlumesGeometry(nozzleVectors));
   const smokePlumeMesh = new THREE.Mesh(smokePlumeGeo, smokePlumeMat);
@@ -1209,214 +977,116 @@ export function buildLivingTunnelActors(
   smokeRakeGroup.add(smokePlumeMesh);
 
   // =========================================================================
-  // 3. GLEAMING HYDRAULIC ANGLE-OF-ATTACK (AoA) STING ACTUATOR
-  // =========================================================================
-  const stingGroup = new THREE.Group();
-  stingGroup.name = "hydraulic-aoa-sting-actuator";
-  root.add(stingGroup);
-
-  const stingCollarLedMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#22d3ee").multiplyScalar(1.45),
-      toneMapped: false,
-    }),
-  );
-
-  // Heavy chamfered rear hydraulic floor anchor pedestal + recessed underbody collar rings
-  const stingBaseGeos: THREE.BufferGeometry[] = [];
-  const rearBase = new THREE.BoxGeometry(0.64, 0.14, 0.58);
-  rearBase.translate(-2.68, 0.07, 0);
-  stingBaseGeos.push(rearBase);
-
-  const rearBarrel = new THREE.CylinderGeometry(0.105, 0.128, 0.48, 16);
-  rearBarrel.rotateZ(-0.24);
-  rearBarrel.translate(-2.62, 0.30, 0);
-  stingBaseGeos.push(rearBarrel);
-
-  // Twin recessed deck collar rings for underbody AoA lift rams (x = +0.86 & -0.82)
-  for (const rx of [0.86, -0.82]) {
-    const collarRing = new THREE.CylinderGeometry(0.135, 0.165, 0.05, 16);
-    collarRing.translate(rx, 0.025, 0);
-    stingBaseGeos.push(collarRing);
-  }
-  const stingBaseMesh = new THREE.Mesh(
-    registry.track(mergeGeometriesSimple(stingBaseGeos)),
-    carbonHousingMat,
-  );
-  stingBaseMesh.castShadow = true;
-  stingGroup.add(stingBaseMesh);
-
-  // Glowing hydraulic pressure collar status rings (cyan -> amber during High-AoA Sweep!)
-  const collarLedGeos: THREE.BufferGeometry[] = [];
-  const rearGlowCollar = new THREE.TorusGeometry(0.122, 0.020, 8, 24);
-  rearGlowCollar.rotateX(Math.PI / 2);
-  rearGlowCollar.rotateZ(-0.24);
-  rearGlowCollar.translate(-2.56, 0.50, 0);
-  collarLedGeos.push(rearGlowCollar);
-  for (const rx of [0.86, -0.82]) {
-    const deckRing = new THREE.TorusGeometry(0.145, 0.016, 8, 24);
-    deckRing.rotateX(Math.PI / 2);
-    deckRing.translate(rx, 0.052, 0);
-    collarLedGeos.push(deckRing);
-  }
-  stingGroup.add(
-    new THREE.Mesh(registry.track(mergeGeometriesSimple(collarLedGeos)), stingCollarLedMat),
-  );
-
-  // Articulated rear hydraulic boom pivot that visibly tilts & extends in sync with AoA!
-  const stingBoomPivot = new THREE.Group();
-  stingBoomPivot.position.set(-2.54, 0.48, 0);
-  stingGroup.add(stingBoomPivot);
-
-  const boomGeos: THREE.BufferGeometry[] = [];
-  const stingBoom = new THREE.CylinderGeometry(0.044, 0.068, 0.78, 12);
-  stingBoom.rotateZ(Math.PI / 2);
-  stingBoom.translate(0.36, 0, 0);
-  boomGeos.push(stingBoom);
-
-  const clevis = new THREE.SphereGeometry(0.082, 12, 10);
-  boomGeos.push(clevis);
-  const boomMesh = new THREE.Mesh(registry.track(mergeGeometriesSimple(boomGeos)), titaniumMat);
-  stingBoomPivot.add(boomMesh);
-
-  // Gleaming telescoping chrome hydraulic rams (front & rear underbody + rear pitch piston)
-  const ramGeo = registry.track(new THREE.CylinderGeometry(0.052, 0.052, 1.0, 14));
-  const frontChromeRam = new THREE.Mesh(ramGeo, chromeRamMat);
-  frontChromeRam.position.set(0.86, 0.02, 0);
-  frontChromeRam.scale.set(1, 0.04, 1);
-  stingGroup.add(frontChromeRam);
-
-  const rearChromeRam = new THREE.Mesh(ramGeo, chromeRamMat);
-  rearChromeRam.position.set(-0.82, 0.02, 0);
-  rearChromeRam.scale.set(1, 0.04, 1);
-  stingGroup.add(rearChromeRam);
-
-  const rearPitchRam = new THREE.Mesh(
-    registry.track(new THREE.CylinderGeometry(0.054, 0.054, 0.52, 14)),
-    chromeRamMat,
-  );
-  rearPitchRam.rotation.z = -0.24;
-  rearPitchRam.position.set(-2.56, 0.48, 0);
-  stingGroup.add(rearPitchRam);
-
-  // =========================================================================
-  // 4. WINGTIP VORTEX SWIRL ALERT RINGS (Counter-Rotating Halos)
-  // =========================================================================
-  const vortexRingsGroup = new THREE.Group();
-  vortexRingsGroup.name = "wingtip-vortex-alert-rings";
-  root.add(vortexRingsGroup);
-
-  const vortexRingMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#f59e0b").multiplyScalar(1.65),
-      transparent: true,
-      opacity: 0.25,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-  const vortexCoreMat = registry.track(
-    new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#22d3ee").multiplyScalar(1.65),
-      transparent: true,
-      opacity: 0.25,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    }),
-  );
-
-  const vortexSpinners: Array<{ mesh: THREE.Object3D; side: number; speedMul: number }> = [];
-  const ringArcGeo = registry.track(new THREE.TorusGeometry(0.30, 0.022, 8, 28, Math.PI * 1.52));
-  const ringInnerGeo = registry.track(new THREE.TorusGeometry(0.19, 0.015, 8, 22, Math.PI * 1.40));
-
-  for (const side of [-1, 1] as const) {
-    // Primary rear wingtip vortex ring
-    const tipGrp = new THREE.Group();
-    tipGrp.position.set(-2.18, 1.02, side * 0.58);
-    tipGrp.rotation.y = Math.PI / 2;
-    const outerArc = new THREE.Mesh(ringArcGeo, vortexRingMat);
-    const innerArc = new THREE.Mesh(ringInnerGeo, vortexCoreMat);
-    innerArc.rotation.z = Math.PI;
-    tipGrp.add(outerArc, innerArc);
-    vortexRingsGroup.add(tipGrp);
-    vortexSpinners.push({ mesh: tipGrp, side, speedMul: 1.0 });
-
-    // Downstream wake expansion vortex ring
-    const wakeGrp = new THREE.Group();
-    wakeGrp.position.set(-2.72, 1.12, side * 0.66);
-    wakeGrp.rotation.y = Math.PI / 2;
-    wakeGrp.scale.setScalar(1.28);
-    const outerWake = new THREE.Mesh(ringArcGeo, vortexRingMat);
-    const innerWake = new THREE.Mesh(ringInnerGeo, vortexCoreMat);
-    innerWake.rotation.z = Math.PI * 0.7;
-    wakeGrp.add(outerWake, innerWake);
-    vortexRingsGroup.add(wakeGrp);
-    vortexSpinners.push({ mesh: wakeGrp, side, speedMul: 0.78 });
-  }
-
-  // =========================================================================
-  // 5. EMERALD PIV LASER-VELOCIMETRY SHEET + FLOOR CALIBRATION GRID
+  // 3. SECONDARY ACTOR B: AUTOMATED 532nm LASER-PIV OPTICAL SHEET EMITTER
+  //    + WALL-MOUNTED STEREO-PIV HIGH-SPEED CAMERA ARRAY
   // =========================================================================
   const pivLaserGroup = new THREE.Group();
-  pivLaserGroup.name = "piv-laser-velocimetry-rig";
+  pivLaserGroup.name = "automated-laser-piv-emitter";
   root.add(pivLaserGroup);
 
-  // Overhead optical PIV gantry rail
-  const gantryRail = new THREE.Mesh(
-    registry.track(new THREE.BoxGeometry(5.2, 0.06, 0.14)),
-    carbonHousingMat,
+  const pivEmitterLedMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#34d399").multiplyScalar(1.75),
+      toneMapped: false,
+    }),
   );
-  gantryRail.position.set(-0.3, 3.12, 0);
-  pivLaserGroup.add(gantryRail);
 
-  // Sliding laser emitter head + vertical emerald laser sheet curtain
+  // Ceiling-suspended centerline optical PIV traverse rail (y = 2.46m, z = 0.0 — framed cleanly below top HUD!)
+  const pivRailGeos: THREE.BufferGeometry[] = [];
+  const pivRailBeam = new THREE.BoxGeometry(5.5, 0.075, 0.15);
+  pivRailBeam.translate(-0.45, 2.46, 0);
+  pivRailGeos.push(pivRailBeam);
+  for (const cx of [-2.95, -0.55, 1.85]) {
+    const hanger = new THREE.CylinderGeometry(0.024, 0.028, 2.64, 8);
+    hanger.translate(cx, 3.79, 0);
+    pivRailGeos.push(hanger);
+  }
+  pivLaserGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(pivRailGeos)), carbonHousingMat),
+  );
+
+  // Motorized Nd:YAG 532nm Optical Sheet Emitter Head
   const pivHeadGroup = new THREE.Group();
-  pivHeadGroup.position.set(0, 3.06, 0);
+  pivHeadGroup.name = "piv-ndyag-optical-head";
+  pivHeadGroup.position.set(-2.18, 2.38, 0);
   pivLaserGroup.add(pivHeadGroup);
 
-  const emitterHead = new THREE.Mesh(
-    registry.track(new THREE.BoxGeometry(0.24, 0.12, 0.22)),
-    titaniumMat,
+  const emitterHousing = new THREE.Mesh(
+    registry.track(new THREE.BoxGeometry(0.38, 0.16, 0.28)),
+    carbonHousingMat,
   );
-  pivHeadGroup.add(emitterHead);
+  pivHeadGroup.add(emitterHousing);
 
+  const emitterCollar = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.085, 0.105, 0.11, 16)),
+    anodizedOrangeMat,
+  );
+  emitterCollar.position.set(0, -0.11, 0);
+  pivHeadGroup.add(emitterCollar);
+
+  const emitterLensRing = new THREE.Mesh(
+    registry.track(new THREE.TorusGeometry(0.078, 0.013, 8, 24)),
+    pivEmitterLedMat,
+  );
+  emitterLensRing.rotation.x = Math.PI / 2;
+  emitterLensRing.position.set(0, -0.168, 0);
+  pivHeadGroup.add(emitterLensRing);
+
+  // Sweeping 532nm Emerald Laser Fan Sheet Curtain
   const pivLaserMat = createPivLaserSheetMaterial(registry);
   const laserSheetPlane = new THREE.Mesh(
-    registry.track(new THREE.PlaneGeometry(3.2, 3.05)),
+    registry.track(new THREE.PlaneGeometry(3.2, 2.37)),
     pivLaserMat,
   );
   laserSheetPlane.rotation.y = Math.PI / 2;
-  laserSheetPlane.position.set(0, -1.525, 0);
+  laserSheetPlane.position.set(0, -1.185, 0);
   laserSheetPlane.renderOrder = 7;
   pivHeadGroup.add(laserSheetPlane);
 
   // Razor-sharp emerald floor laser intersection bar
   const floorLaserLineMat = registry.track(
     new THREE.MeshBasicMaterial({
-      color: new THREE.Color("#34d399").multiplyScalar(1.8),
+      color: new THREE.Color("#34d399").multiplyScalar(1.95),
       transparent: true,
-      opacity: 0.0,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
     }),
   );
   const floorLaserLine = new THREE.Mesh(
-    registry.track(new THREE.PlaneGeometry(0.055, 3.18)),
+    registry.track(new THREE.PlaneGeometry(0.075, 3.18)),
     floorLaserLineMat,
   );
   floorLaserLine.rotation.x = -Math.PI / 2;
-  floorLaserLine.position.set(0, -3.046, 0);
+  floorLaserLine.position.set(0, -2.368, 0);
   pivHeadGroup.add(floorLaserLine);
 
-  // Floor Laser-Velocimetry PIV Calibration Grid (merged thin glowing crosshairs & metric lines)
+  // Rear-Diffuser Optical Vortex Target Ring hovering inside the 532nm laser sheet
+  const pivVortexRingMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#6ee7b7").multiplyScalar(1.75),
+      transparent: true,
+      opacity: 0.45,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  const pivVortexTargetRing = new THREE.Mesh(
+    registry.track(new THREE.TorusGeometry(0.46, 0.014, 8, 32)),
+    pivVortexRingMat,
+  );
+  pivVortexTargetRing.rotation.y = Math.PI / 2;
+  pivVortexTargetRing.position.set(0, -1.84, 0); // world y = 0.54m (diffuser/rear-wing wake core)
+  pivHeadGroup.add(pivVortexTargetRing);
+
+  // Floor Laser-Velocimetry PIV Calibration Grid
   const pivGridMat = registry.track(
     new THREE.MeshBasicMaterial({
       color: new THREE.Color("#22d3ee").multiplyScalar(1.2),
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -1442,19 +1112,223 @@ export function buildLivingTunnelActors(
   pivGridMesh.renderOrder = 2;
   pivLaserGroup.add(pivGridMesh);
 
+  // 3b. Tunnel-Wall Mounted Stereo-PIV High-Speed Optical Camera Rig (ZERO humans, ZERO booth!)
+  const stereoPivWallRig = new THREE.Group();
+  stereoPivWallRig.name = "stereo-piv-wall-camera-rig";
+  stereoPivWallRig.position.set(-1.35, 1.56, -4.18);
+  root.add(stereoPivWallRig);
+
+  const wallRailGeos: THREE.BufferGeometry[] = [];
+  const wallBar = new THREE.BoxGeometry(2.15, 0.14, 0.16);
+  wallRailGeos.push(wallBar);
+  for (const sx of [-0.96, 0.96]) {
+    const wallBracket = new THREE.BoxGeometry(0.14, 0.34, 0.34);
+    wallBracket.translate(sx, 0, -0.14);
+    wallRailGeos.push(wallBracket);
+  }
+  stereoPivWallRig.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(wallRailGeos)), carbonHousingMat),
+  );
+
+  // Sync LED status bar on wall rail
+  const stereoWallLed = new THREE.Mesh(
+    registry.track(new THREE.BoxGeometry(1.72, 0.028, 0.022)),
+    pivEmitterLedMat,
+  );
+  stereoWallLed.position.set(0, 0.0, 0.09);
+  stereoPivWallRig.add(stereoWallLed);
+
+  const buildStereoCameraPod = (xPos: number): THREE.Group => {
+    const camGimbal = new THREE.Group();
+    camGimbal.position.set(xPos, 0.0, 0.24);
+    stereoPivWallRig.add(camGimbal);
+
+    const yoke = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.18, 0.22, 0.12)),
+      anodizedOrangeMat,
+    );
+    yoke.position.set(0, 0, -0.06);
+    camGimbal.add(yoke);
+
+    const body = new THREE.Mesh(
+      registry.track(new THREE.BoxGeometry(0.20, 0.18, 0.28)),
+      darkBilletMat,
+    );
+    body.position.set(0, 0, 0.06);
+    camGimbal.add(body);
+
+    const barrelGeo = registry.track(new THREE.CylinderGeometry(0.062, 0.072, 0.22, 16));
+    barrelGeo.rotateX(Math.PI / 2);
+    const barrel = new THREE.Mesh(barrelGeo, titaniumMat);
+    barrel.position.set(0, 0, 0.24);
+    camGimbal.add(barrel);
+
+    const lensRing = new THREE.Mesh(
+      registry.track(new THREE.TorusGeometry(0.058, 0.008, 8, 20)),
+      pivEmitterLedMat,
+    );
+    lensRing.position.set(0, 0, 0.352);
+    camGimbal.add(lensRing);
+
+    return camGimbal;
+  };
+
+  const stereoCamLeft = buildStereoCameraPod(-0.68);
+  const stereoCamRight = buildStereoCameraPod(0.68);
+
   // =========================================================================
-  // 6. SUPERSONIC MACH SHOCK CONE & EMERALD VALIDATION SIGN-OFF HALO
+  // 4. GLEAMING HYDRAULIC ANGLE-OF-ATTACK (AoA) STING ACTUATOR
+  // =========================================================================
+  const stingGroup = new THREE.Group();
+  stingGroup.name = "hydraulic-aoa-sting-actuator";
+  root.add(stingGroup);
+
+  const stingCollarLedMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#22d3ee").multiplyScalar(1.45),
+      toneMapped: false,
+    }),
+  );
+
+  const stingBaseGeos: THREE.BufferGeometry[] = [];
+  const rearBase = new THREE.BoxGeometry(0.64, 0.14, 0.58);
+  rearBase.translate(-2.68, 0.07, 0);
+  stingBaseGeos.push(rearBase);
+
+  const rearBarrel = new THREE.CylinderGeometry(0.105, 0.128, 0.48, 16);
+  rearBarrel.rotateZ(-0.24);
+  rearBarrel.translate(-2.62, 0.30, 0);
+  stingBaseGeos.push(rearBarrel);
+
+  for (const rx of [0.86, -0.82]) {
+    const collarRing = new THREE.CylinderGeometry(0.135, 0.165, 0.05, 16);
+    collarRing.translate(rx, 0.025, 0);
+    stingBaseGeos.push(collarRing);
+  }
+  const stingBaseMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(stingBaseGeos)),
+    carbonHousingMat,
+  );
+  stingBaseMesh.castShadow = true;
+  stingGroup.add(stingBaseMesh);
+
+  const collarLedGeos: THREE.BufferGeometry[] = [];
+  const rearGlowCollar = new THREE.TorusGeometry(0.122, 0.020, 8, 24);
+  rearGlowCollar.rotateX(Math.PI / 2);
+  rearGlowCollar.rotateZ(-0.24);
+  rearGlowCollar.translate(-2.56, 0.50, 0);
+  collarLedGeos.push(rearGlowCollar);
+  for (const rx of [0.86, -0.82]) {
+    const deckRing = new THREE.TorusGeometry(0.145, 0.016, 8, 24);
+    deckRing.rotateX(Math.PI / 2);
+    deckRing.translate(rx, 0.052, 0);
+    collarLedGeos.push(deckRing);
+  }
+  stingGroup.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(collarLedGeos)), stingCollarLedMat),
+  );
+
+  const stingBoomPivot = new THREE.Group();
+  stingBoomPivot.position.set(-2.54, 0.48, 0);
+  stingGroup.add(stingBoomPivot);
+
+  const boomGeos: THREE.BufferGeometry[] = [];
+  const stingBoom = new THREE.CylinderGeometry(0.044, 0.068, 0.78, 12);
+  stingBoom.rotateZ(Math.PI / 2);
+  stingBoom.translate(0.36, 0, 0);
+  boomGeos.push(stingBoom);
+
+  const clevis = new THREE.SphereGeometry(0.082, 12, 10);
+  boomGeos.push(clevis);
+  stingBoomPivot.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(boomGeos)), titaniumMat),
+  );
+
+  const ramGeo = registry.track(new THREE.CylinderGeometry(0.052, 0.052, 1.0, 14));
+  const frontChromeRam = new THREE.Mesh(ramGeo, chromeRamMat);
+  frontChromeRam.position.set(0.86, 0.02, 0);
+  frontChromeRam.scale.set(1, 0.04, 1);
+  stingGroup.add(frontChromeRam);
+
+  const rearChromeRam = new THREE.Mesh(ramGeo, chromeRamMat);
+  rearChromeRam.position.set(-0.82, 0.02, 0);
+  rearChromeRam.scale.set(1, 0.04, 1);
+  stingGroup.add(rearChromeRam);
+
+  const rearPitchRam = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.054, 0.054, 0.52, 14)),
+    chromeRamMat,
+  );
+  rearPitchRam.rotation.z = -0.24;
+  rearPitchRam.position.set(-2.56, 0.48, 0);
+  stingGroup.add(rearPitchRam);
+
+  // =========================================================================
+  // 5. WINGTIP VORTEX SWIRL ALERT RINGS (Counter-Rotating Halos)
+  // =========================================================================
+  const vortexRingsGroup = new THREE.Group();
+  vortexRingsGroup.name = "wingtip-vortex-alert-rings";
+  root.add(vortexRingsGroup);
+
+  const vortexRingMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#f97316").multiplyScalar(1.65),
+      transparent: true,
+      opacity: 0.25,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  const vortexCoreMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#22d3ee").multiplyScalar(1.65),
+      transparent: true,
+      opacity: 0.25,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+
+  const vortexSpinners: Array<{ mesh: THREE.Object3D; side: number; speedMul: number }> = [];
+  const ringArcGeo = registry.track(new THREE.TorusGeometry(0.30, 0.022, 8, 28, Math.PI * 1.52));
+  const ringInnerGeo = registry.track(new THREE.TorusGeometry(0.19, 0.015, 8, 22, Math.PI * 1.40));
+
+  for (const side of [-1, 1] as const) {
+    const tipGrp = new THREE.Group();
+    tipGrp.position.set(-2.18, 1.02, side * 0.58);
+    tipGrp.rotation.y = Math.PI / 2;
+    const outerArc = new THREE.Mesh(ringArcGeo, vortexRingMat);
+    const innerArc = new THREE.Mesh(ringInnerGeo, vortexCoreMat);
+    innerArc.rotation.z = Math.PI;
+    tipGrp.add(outerArc, innerArc);
+    vortexRingsGroup.add(tipGrp);
+    vortexSpinners.push({ mesh: tipGrp, side, speedMul: 1.0 });
+
+    const wakeGrp = new THREE.Group();
+    wakeGrp.position.set(-2.72, 1.12, side * 0.66);
+    wakeGrp.rotation.y = Math.PI / 2;
+    wakeGrp.scale.setScalar(1.28);
+    const outerWake = new THREE.Mesh(ringArcGeo, vortexRingMat);
+    const innerWake = new THREE.Mesh(ringInnerGeo, vortexCoreMat);
+    innerWake.rotation.z = Math.PI * 0.7;
+    wakeGrp.add(outerWake, innerWake);
+    vortexRingsGroup.add(wakeGrp);
+    vortexSpinners.push({ mesh: wakeGrp, side, speedMul: 0.78 });
+  }
+
+  // =========================================================================
+  // 6. SUPERSONIC MACH SHOCK CONE & EMERALD VALIDATION PERIMETER HALO
   // =========================================================================
   const machConeMat = createMachShockConeMaterial(registry);
   const machConeGeo = registry.track(new THREE.ConeGeometry(1.92, 4.95, 36, 1, true));
-  // Align apex toward +X (nose) and open base sweeping toward -X (wake)
   machConeGeo.rotateZ(-Math.PI / 2);
   const machConeMesh = new THREE.Mesh(machConeGeo, machConeMat);
   machConeMesh.position.set(0.02, 0.62, 0);
   machConeMesh.renderOrder = 6;
   root.add(machConeMesh);
 
-  // Emerald Validation Sign-Off Perimeter Halo framing the rolling road bay + vertical gate
   const validationHaloGroup = new THREE.Group();
   validationHaloGroup.name = "mach-validation-signoff-halo";
   root.add(validationHaloGroup);
@@ -1471,7 +1345,6 @@ export function buildLivingTunnelActors(
   );
 
   const haloGeos: THREE.BufferGeometry[] = [];
-  // Floor test-bay perimeter sign-off bars
   for (const gz of [-1.56, 1.56]) {
     const sideBar = new THREE.PlaneGeometry(6.4, 0.065);
     sideBar.rotateX(-Math.PI / 2);
@@ -1484,7 +1357,6 @@ export function buildLivingTunnelActors(
     endBar.translate(gx, 0.016, 0);
     haloGeos.push(endBar);
   }
-  // Sculpted verification arch ring encircling downstream test bay
   const verifyRing = new THREE.TorusGeometry(2.05, 0.028, 10, 48, Math.PI);
   verifyRing.rotateY(Math.PI / 2);
   verifyRing.translate(-2.35, 0.05, 0);
@@ -1497,11 +1369,13 @@ export function buildLivingTunnelActors(
   validationHaloMesh.renderOrder = 5;
   validationHaloGroup.add(validationHaloMesh);
 
-  // Pre-allocated scratch colors for zero per-frame allocations!
+  // Pre-allocated scratch colors for ZERO per-frame allocations!
   const scratchColorA = new THREE.Color();
   const scratchColorB = new THREE.Color();
+  const scratchColorC = new THREE.Color();
   const cyanColor = new THREE.Color("#22d3ee");
-  const amberColor = new THREE.Color("#f59e0b");
+  const goldColor = new THREE.Color("#fbbf24");
+  const orangeColor = new THREE.Color("#f97316");
   const emeraldColor = new THREE.Color("#34d399");
 
   const update = (
@@ -1513,69 +1387,129 @@ export function buildLivingTunnelActors(
   ): void => {
     const clampedDt = Math.min(0.05, Math.max(0, dt));
 
-    // 1. Chief Aerodynamics Engineer living posture, breathing, blinking & hand gestures
-    engineer.torsoPivot.position.y = 0.56 + frame.engineerBreathY;
-    engineer.torsoPivot.rotation.x = frame.engineerTorsoLean;
-    engineer.headPivot.rotation.y = frame.engineerHeadYaw;
-    engineer.headPivot.rotation.x = frame.engineerHeadPitch;
-    engineer.eyeGroup.scale.y = frame.engineerBlinkScale;
+    // 1. PRIMARY ACTOR: Overhead 5-Hole Pitot-Static Aero-Rake Robotic Gantry (2-Link Analytic IK)
+    gantryCarriageGroup.position.x = frame.pitotGantryX;
+    const dy = clamp(GANTRY_SHOULDER_Y - frame.pitotGantryHeadY, 0.35, ARM_L1 + ARM_L2 - 0.08);
+    const dz = clamp(frame.pitotGantryHeadZ - (GANTRY_RAIL_Z + 0.04), 0.20, 1.38);
+    const dist = clamp(Math.hypot(dy, dz), 0.32, ARM_L1 + ARM_L2 - 0.04);
 
-    engineer.leftShoulderPivot.rotation.x = frame.engineerLeftArmPitch;
-    engineer.leftShoulderPivot.rotation.z = 0.14 + frame.engineerLeftArmYaw * 0.4;
-    engineer.leftElbowPivot.rotation.x = -0.82 - frame.engineerForearmWave * 0.45;
+    const phiTarget = Math.atan2(dz, dy);
+    const cosAlpha = clamp(
+      (ARM_L1 * ARM_L1 + dist * dist - ARM_L2 * ARM_L2) / (2 * ARM_L1 * dist),
+      -1,
+      1,
+    );
+    const alpha = Math.acos(cosAlpha);
+    const theta1 = phiTarget - alpha; // bows elbow cleanly outward (-Z) away from car!
 
-    engineer.rightShoulderPivot.rotation.x = frame.engineerRightArmPitch;
-    engineer.rightShoulderPivot.rotation.z = -0.14 + frame.engineerRightArmYaw * 0.4;
-    engineer.rightElbowPivot.rotation.x = -0.78 - frame.engineerForearmWave * 0.65;
+    const cosBeta = clamp(
+      (ARM_L1 * ARM_L1 + ARM_L2 * ARM_L2 - dist * dist) / (2 * ARM_L1 * ARM_L2),
+      -1,
+      1,
+    );
+    const elbowBend = Math.PI - Math.acos(cosBeta);
 
-    // Sync Observation Gallery bezel LED & headset comms ring to active test phase accent!
-    scratchColorA.set(frame.galleryBezelHex);
-    const pulse = 1.15 + 0.25 * Math.sin(elapsedSec * 3.4);
-    galleryBezelLedMat.color.copy(scratchColorA).multiplyScalar(pulse);
-    engineer.headsetLedMat.color.copy(scratchColorA).multiplyScalar(1.3);
+    gantryUpperArmPivot.rotation.x = -theta1;
+    gantryElbowPivot.rotation.x = -elbowBend;
+    gantryWristPivot.rotation.x = theta1 + elbowBend; // keeps 5-hole Pitot rake strictly plumb vertical!
+    pitotRakeHeadGroup.rotation.y = frame.pitotRakeYawRad;
 
-    // Subtle console screen intensity boost in PIV & Validation phases
-    const screenBoost = 0.95 + 0.35 * Math.max(frame.pivLaserIntensity, frame.validationHaloIntensity);
-    screenMatLeft.emissiveIntensity = screenBoost;
-    screenMatRight.emissiveIntensity = screenBoost;
+    // Sync gantry telemetry LED strip & glowing cyan/gold 5-hole Pitot pressure-sensor tips!
+    scratchColorA.set(frame.rigAccentHex);
+    const gantryPulse = 1.25 + 0.30 * Math.sin(elapsedSec * 4.2);
+    gantryStatusLedMat.color.copy(scratchColorA).multiplyScalar(gantryPulse);
 
-    // 2. Smoke-Rake Plume custom GLSL shader uniforms & glowing injector nozzles
+    const tipWaveA = 0.5 + 0.5 * Math.sin(elapsedSec * 5.2);
+    const tipWaveB = 0.5 + 0.5 * Math.cos(elapsedSec * 4.6 + 1.1);
+    scratchColorB.copy(cyanColor).lerp(goldColor, frame.pitotTipGoldMix * 0.85);
+    scratchColorC.copy(goldColor).lerp(cyanColor, (1 - frame.pitotTipGoldMix) * 0.65);
+    if (frame.validationHaloIntensity > 0.35) {
+      scratchColorB.lerp(emeraldColor, frame.validationHaloIntensity * 0.55);
+    }
+    pitotTipPrimaryMat.color.copy(scratchColorB).multiplyScalar(1.45 + tipWaveA * 0.55);
+    pitotTipAccentMat.color.copy(scratchColorC).multiplyScalar(1.45 + tipWaveB * 0.55);
+
+    pitotWakeMatrixMat.uniforms.uTime.value = elapsedSec;
+    pitotWakeMatrixMat.uniforms.uIntensity.value = frame.pitotWakeGridIntensity;
+    pitotWakeMatrixMat.uniforms.uGoldMix.value = frame.pitotTipGoldMix;
+    pitotWakeMatrixMat.uniforms.uTurbulence.value = frame.smokeTurbulence;
+
+    // 2. SECONDARY ACTOR A: Motorized 9-Nozzle Smoke-Streamline Rake + GLSL Ribbons
+    smokeCombPivot.position.y = frame.smokeRakeLiftY;
     smokePlumeMat.uniforms.uTime.value = elapsedSec;
     smokePlumeMat.uniforms.uSpeedNorm.value = speedNorm;
     smokePlumeMat.uniforms.uSmokeIntensity.value = frame.smokeIntensity;
     smokePlumeMat.uniforms.uTurbulence.value = frame.smokeTurbulence;
     smokePlumeMat.uniforms.uColorMix.value = frame.smokeColorMix;
     smokePlumeMat.uniforms.uAoAPitch.value = frame.stingPitchRad;
+    smokePlumeMat.uniforms.uRakeLiftY.value = frame.smokeRakeLiftY;
     smokePlumeMat.uniforms.uPivLaserX.value = frame.pivLaserX;
     smokePlumeMat.uniforms.uPivLaserIntensity.value = frame.pivLaserIntensity;
     smokePlumeMat.uniforms.uLightTheme.value = isLightTheme ? 1.0 : 0.0;
 
-    scratchColorB.copy(cyanColor).lerp(amberColor, Math.min(1, frame.smokeTurbulence));
-    if (frame.pivLaserIntensity > 0.3 || frame.validationHaloIntensity > 0.3) {
-      scratchColorB.lerp(emeraldColor, Math.max(frame.pivLaserIntensity, frame.validationHaloIntensity));
+    scratchColorB.copy(cyanColor).lerp(orangeColor, Math.min(1, frame.smokeTurbulence));
+    if (frame.pivLaserIntensity > 0.45 || frame.validationHaloIntensity > 0.35) {
+      scratchColorB.lerp(
+        emeraldColor,
+        Math.max(frame.pivLaserIntensity * 0.75, frame.validationHaloIntensity),
+      );
     }
-    nozzleLedMat.color.copy(scratchColorB).multiplyScalar(1.35 + frame.smokeIntensity * 0.25);
+    nozzleLedMat.color.copy(scratchColorB).multiplyScalar(1.38 + frame.smokeIntensity * 0.25);
 
-    // 3. Hydraulic AoA Sting Actuator articulation (boom elevation + chrome underbody telescoping rams!)
+    // 3. SECONDARY ACTOR B: Automated 532nm Laser-PIV Sheet Emitter & Stereo-PIV Wall Optics
+    const pivInt = frame.pivLaserIntensity;
+    pivHeadGroup.position.x = frame.pivLaserX;
+    laserSheetPlane.visible = pivInt > 0.02;
+    floorLaserLine.visible = pivInt > 0.02;
+    pivVortexTargetRing.visible = pivInt > 0.18;
+    pivLaserMat.uniforms.uTime.value = elapsedSec;
+    pivLaserMat.uniforms.uIntensity.value = pivInt;
+    floorLaserLineMat.opacity = pivInt * 0.88;
+    pivVortexRingMat.opacity = pivInt * (0.42 + 0.18 * Math.sin(elapsedSec * 5.8));
+    pivVortexTargetRing.rotation.z += 2.2 * clampedDt;
+
+    pivEmitterLedMat.color
+      .copy(emeraldColor)
+      .multiplyScalar(1.25 + pivInt * 0.75 + 0.2 * Math.sin(elapsedSec * 6.0));
+
+    // Stereo-PIV high-speed wall cameras smoothly converge on live laser X coordinate!
+    const targetDxLeft = frame.pivLaserX - (-1.35 - 0.68);
+    const targetDxRight = frame.pivLaserX - (-1.35 + 0.68);
+    const camDepthZ = 4.18;
+    stereoCamLeft.rotation.y = Math.atan2(targetDxLeft, camDepthZ);
+    stereoCamRight.rotation.y = Math.atan2(targetDxRight, camDepthZ);
+
+    pivGridMat.opacity = frame.pivGridIntensity * (0.28 + 0.10 * Math.sin(elapsedSec * 3.0));
+    pivGridMat.color
+      .copy(cyanColor)
+      .lerp(emeraldColor, Math.max(pivInt, frame.validationHaloIntensity))
+      .multiplyScalar(1.15);
+
+    // 4. Hydraulic AoA Sting Actuator articulation
     const ext = frame.stingExtendRatio;
     stingBoomPivot.position.y = 0.48 + frame.stingLiftM * 0.72;
     stingBoomPivot.rotation.z = frame.stingPitchRad * 0.85;
     rearPitchRam.position.y = 0.40 + ext * 0.22;
 
-    // Front & rear telescoping underbody chrome rams matching car nose-up AoA geometry!
-    const frontRamH = Math.max(0.03, frame.stingLiftM + 0.86 * Math.sin(frame.stingPitchRad) + 0.08);
+    const frontRamH = Math.max(
+      0.03,
+      frame.stingLiftM + 0.86 * Math.sin(frame.stingPitchRad) + 0.08,
+    );
     frontChromeRam.scale.y = frontRamH;
     frontChromeRam.position.y = frontRamH * 0.5 + 0.01;
     frontChromeRam.visible = frame.stingLiftM > 0.015;
 
-    const rearRamH = Math.max(0.03, frame.stingLiftM - 0.82 * Math.sin(frame.stingPitchRad) + 0.08);
+    const rearRamH = Math.max(
+      0.03,
+      frame.stingLiftM - 0.82 * Math.sin(frame.stingPitchRad) + 0.08,
+    );
     rearChromeRam.scale.y = rearRamH;
     rearChromeRam.position.y = rearRamH * 0.5 + 0.01;
     rearChromeRam.visible = frame.stingLiftM > 0.015;
 
     stingCollarLedMat.color.copy(scratchColorA).multiplyScalar(1.35 + ext * 0.55);
 
-    // 4. Counter-Rotating Wingtip Vortex Swirl Alert Rings
+    // 5. Counter-Rotating Wingtip Vortex Swirl Alert Rings
     const vInt = frame.vortexRingIntensity;
     vortexRingsGroup.visible = vInt > 0.05;
     vortexRingsGroup.position.y = frame.stingLiftM * 0.32;
@@ -1583,27 +1517,12 @@ export function buildLivingTunnelActors(
     vortexCoreMat.opacity = vInt * (0.68 + 0.18 * Math.cos(elapsedSec * 5.2));
     vortexRingMat.color
       .copy(cyanColor)
-      .lerp(amberColor, Math.min(1, vInt * 1.15))
+      .lerp(orangeColor, Math.min(1, vInt * 1.15))
       .multiplyScalar(1.65);
 
     for (const sp of vortexSpinners) {
       sp.mesh.rotation.z += sp.side * frame.vortexSpinRate * sp.speedMul * clampedDt;
     }
-
-    // 5. Emerald PIV Laser Sheet sweep + Floor Calibration Grid
-    const pivInt = frame.pivLaserIntensity;
-    pivHeadGroup.position.x = frame.pivLaserX;
-    laserSheetPlane.visible = pivInt > 0.02;
-    floorLaserLine.visible = pivInt > 0.02;
-    pivLaserMat.uniforms.uTime.value = elapsedSec;
-    pivLaserMat.uniforms.uIntensity.value = pivInt;
-    floorLaserLineMat.opacity = pivInt * 0.85;
-
-    pivGridMat.opacity = frame.pivGridIntensity * (0.28 + 0.10 * Math.sin(elapsedSec * 3.0));
-    pivGridMat.color
-      .copy(cyanColor)
-      .lerp(emeraldColor, Math.max(pivInt, frame.validationHaloIntensity))
-      .multiplyScalar(1.15);
 
     // 6. Supersonic Mach Shock Cone & Emerald Validation Sign-Off Halo
     const machInt = frame.machConeIntensity;
@@ -1621,8 +1540,8 @@ export function buildLivingTunnelActors(
 
   return {
     root,
-    galleryGroup,
-    engineerRoot: engineer.root,
+    pitotGantryGroup,
+    stereoPivWallRig,
     smokeRakeGroup,
     stingGroup,
     pivLaserGroup,

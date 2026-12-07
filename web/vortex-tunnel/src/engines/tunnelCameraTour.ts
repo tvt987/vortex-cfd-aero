@@ -1,23 +1,26 @@
 /**
- * Wave 19C — Cinematic Guided Camera Tour State Machine & Interpolator
- * Smoothly glides the wind-tunnel camera across 4 signature landmarks:
- *   1. Wind Tunnel Establishing Bay
- *   2. Living CFD Aerodynamicist (Observation Gallery)
- *   3. Titanium Smoke Rake & Front-Wing Intake
- *   4. Rear Diffuser, Hydraulic AoA Sting & Vortex Wake
+ * Wave 21A — Cinematic Guided Camera Tour State Machine & Interpolator
+ * Smoothly glides the wind-tunnel camera across 4 domain-authentic F1 instrumentation landmarks:
+ *   1. Pitot-Rake Robotic Gantry Traverse (Overhead 5-Hole Aero-Rake Arm)
+ *   2. Laser-PIV Diffuser Optical Sheet (532nm Vortex Scan & Stereo Optics)
+ *   3. Front-Wing Ground-Effect & Motorized 9-Nozzle Smoke-Streamline Rake
+ *   4. Full Rolling-Road Wind Tunnel Validation Bay
  *
  * Pure TypeScript (zero DOM/WebGL side effects), clamped dt <= 0.05s,
  * shortest-arc angular interpolation, and zero wall clipping.
  */
 
+import type { TunnelActivityPhaseId } from "./tunnelActivityDirector";
+
 export type GuidedTourStopId =
-  | "wind_tunnel"
-  | "aerodynamicist"
-  | "smoke_rake"
-  | "rear_diffuser";
+  | "pitot_gantry"
+  | "piv_diffuser_sheet"
+  | "front_wing_ground_effect"
+  | "wind_tunnel";
 
 export interface GuidedTourStop {
   readonly id: GuidedTourStopId;
+  readonly linkedPhase: TunnelActivityPhaseId;
   readonly labelEn: string;
   readonly labelVi: string;
   readonly dwellSec: number;
@@ -40,6 +43,7 @@ export interface GuidedTourCameraPose {
   readonly radius: number;
   readonly target: readonly [number, number, number];
   readonly activeStopId: GuidedTourStopId;
+  readonly linkedPhase: TunnelActivityPhaseId;
   readonly stopIndex: number;
   readonly segmentProgress: number; // 0..1 within current stop segment
   readonly labelEn: string;
@@ -51,53 +55,62 @@ const GLIDE_FRACTION = 0.36; // first 36% of each segment glides smoothly from p
 
 export const GUIDED_TOUR_STOPS: readonly GuidedTourStop[] = [
   {
-    id: "wind_tunnel",
-    labelEn: "Wind Tunnel",
-    labelVi: "Hầm Gió 3D",
+    id: "pitot_gantry",
+    linkedPhase: "high_aoa_sweep",
+    labelEn: "Pitot-Rake Gantry",
+    labelVi: "Giàn Robot Pitot",
     dwellSec: 4.8,
-    theta: 0.62,
-    phi: 1.20,
-    radius: 5.95,
-    target: [-0.20, 0.58, -0.20],
-    panThetaSpan: 0.14,
+    theta: 1.08,
+    phi: 1.24,
+    radius: 4.35,
+    target: [-1.55, 1.15, -0.78],
+    panThetaSpan: 0.16,
   },
   {
-    id: "aerodynamicist",
-    labelEn: "CFD Aerodynamicist",
-    labelVi: "Kỹ Sư Khí Động",
+    id: "piv_diffuser_sheet",
+    linkedPhase: "piv_laser_scan",
+    labelEn: "Laser-PIV Diffuser",
+    labelVi: "Laser PIV Khuếch Tán",
     dwellSec: 4.8,
-    theta: 1.22,
-    phi: 1.38,
-    radius: 3.10,
-    target: [-1.10, 1.28, -2.35],
-    panThetaSpan: 0.12,
-  },
-  {
-    id: "smoke_rake",
-    labelEn: "Smoke Rake",
-    labelVi: "Giàn Phun Khói",
-    dwellSec: 4.8,
-    theta: 0.72,
+    theta: 2.48,
     phi: 1.28,
-    radius: 3.90,
-    target: [1.85, 0.58, -0.18],
+    radius: 4.30,
+    target: [-1.45, 0.72, -0.15],
+    panThetaSpan: 0.16,
+  },
+  {
+    id: "front_wing_ground_effect",
+    linkedPhase: "laminar_smoke",
+    labelEn: "Front-Wing Ground-Effect",
+    labelVi: "Hiệu Ứng Cánh Trước",
+    dwellSec: 4.8,
+    theta: 0.64,
+    phi: 1.26,
+    radius: 4.05,
+    target: [1.68, 0.56, -0.18],
     panThetaSpan: -0.14,
   },
   {
-    id: "rear_diffuser",
-    labelEn: "Rear Diffuser",
-    labelVi: "Khuếch Tán Sau",
+    id: "wind_tunnel",
+    linkedPhase: "mach_validation",
+    labelEn: "Full Wind Tunnel",
+    labelVi: "Toàn Hầm Gió",
     dwellSec: 4.8,
-    theta: 2.52,
-    phi: 1.32,
-    radius: 4.10,
-    target: [-1.45, 0.56, -0.10],
-    panThetaSpan: 0.16,
+    theta: 0.72,
+    phi: 1.20,
+    radius: 6.45,
+    target: [-0.22, 0.74, -0.22],
+    panThetaSpan: 0.14,
   },
 ] as const;
 
 export const TOTAL_TOUR_CYCLE_SEC = GUIDED_TOUR_STOPS.reduce((acc, s) => acc + s.dwellSec, 0);
 export const TOUR_START_OFFSET_SEC = GUIDED_TOUR_STOPS[0].dwellSec * GLIDE_FRACTION;
+
+export function getTourStopActivityPhase(stopId: GuidedTourStopId): TunnelActivityPhaseId {
+  const found = GUIDED_TOUR_STOPS.find((s) => s.id === stopId);
+  return found ? found.linkedPhase : "laminar_smoke";
+}
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -202,6 +215,7 @@ export function evaluateGuidedTourCamera(state: GuidedTourState): GuidedTourCame
         lerp(prev.target[2], curr.target[2], u),
       ],
       activeStopId: curr.id,
+      linkedPhase: curr.linkedPhase,
       stopIndex: idx,
       segmentProgress: localT,
       labelEn: curr.labelEn,
@@ -216,6 +230,7 @@ export function evaluateGuidedTourCamera(state: GuidedTourState): GuidedTourCame
     radius: curr.radius - Math.sin(dwellU * Math.PI) * 0.14,
     target: curr.target,
     activeStopId: curr.id,
+    linkedPhase: curr.linkedPhase,
     stopIndex: idx,
     segmentProgress: localT,
     labelEn: curr.labelEn,
