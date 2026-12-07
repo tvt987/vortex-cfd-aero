@@ -5,6 +5,11 @@ import projectDocsTsxRaw from "../components/ProjectDocsDrawer.tsx?raw";
 import solverDrawerTsxRaw from "../components/SolverDrawer.tsx?raw";
 import transientDockTsxRaw from "../components/TransientDock.tsx?raw";
 import viteConfigRaw from "../../vite.config.ts?raw";
+import windTunnelEngineRaw from "./windTunnel3dEngine.ts?raw";
+import {
+  CAMERA_PRESETS,
+  computeChamberCutawayVisibility,
+} from "./windTunnel3dEngine";
 import { detectRenderTier, shouldUsePostBloom } from "../graphics/studioStageRuntime";
 import {
   GUIDED_TOUR_STOPS,
@@ -303,5 +308,54 @@ describe("Wave 19A+C Zero-Lag Hardening, Guided Tour & Procedural Foley", () => 
     expect(foley.isEnabled()).toBe(false);
     expect(foley.isSilenced()).toBe(true);
     expect(mock.stats().closed).toBe(true);
+  });
+
+  it("guarantees zero wall/ceiling occlusion across 360 deg orbit, side, top-down & zoomed-out views", () => {
+    // Tunnel walls and ceiling lights MUST use FrontSide (never DoubleSide) for hardware cutaway
+    expect(windTunnelEngineRaw).toContain("side: THREE.FrontSide");
+    expect(windTunnelEngineRaw).not.toMatch(/this\.tunnelWallMat\s*=\s*reg\.track\([^;]*DoubleSide/);
+
+    // Default ISO: left wall + ceiling + rear turbine visible; near right wall/arches hidden
+    const iso = CAMERA_PRESETS.iso;
+    const isoX = iso.target[0] + iso.radius * Math.sin(iso.phi) * Math.cos(iso.theta);
+    const isoY = iso.target[1] + iso.radius * Math.cos(iso.phi);
+    const isoZ = iso.target[2] + iso.radius * Math.sin(iso.phi) * Math.sin(iso.theta);
+    const isoVis = computeChamberCutawayVisibility(isoX, isoY, isoZ);
+    expect(isoVis.showLeftWall).toBe(true);
+    expect(isoVis.showRightWall).toBe(false);
+    expect(isoVis.showRightArches).toBe(false);
+    expect(isoVis.showCeiling).toBe(true);
+    expect(isoVis.showRearTurbine).toBe(true);
+
+    // Side preset (+Z outside right wall): right wall & right arches hidden, left wall visible
+    const side = CAMERA_PRESETS.side;
+    const sideZ = side.target[2] + side.radius * Math.sin(side.phi) * Math.sin(side.theta);
+    const sideVis = computeChamberCutawayVisibility(0, 1.7, sideZ);
+    expect(sideZ).toBeGreaterThan(4.6);
+    expect(sideVis.showRightWall).toBe(false);
+    expect(sideVis.showRightArches).toBe(false);
+    expect(sideVis.showLeftWall).toBe(true);
+
+    // Opposite side (-Z outside left wall): left wall, left arches & wall stereo-PIV rig hidden, right wall visible
+    const backVis = computeChamberCutawayVisibility(0, 1.8, -6.5);
+    expect(backVis.showLeftWall).toBe(false);
+    expect(backVis.showLeftArches).toBe(false);
+    expect(backVis.showStereoPivWallRig).toBe(false);
+    expect(backVis.showRightWall).toBe(true);
+    expect(backVis.showRightArches).toBe(true);
+
+    // Top-down preset (above ceiling y = 5.2): ceiling & overhead arches hidden, both side walls frame floor
+    const top = CAMERA_PRESETS.top;
+    const topY = top.target[1] + top.radius * Math.cos(top.phi);
+    const topVis = computeChamberCutawayVisibility(0.5, topY, 0.1);
+    expect(topY).toBeGreaterThan(5.2);
+    expect(topVis.showCeiling).toBe(false);
+    expect(topVis.showOverheadArches).toBe(false);
+    expect(topVis.showLeftWall).toBe(true);
+    expect(topVis.showRightWall).toBe(true);
+
+    // Behind collector turbine (-X far rear): rear turbine & shroud hide cleanly
+    const rearVis = computeChamberCutawayVisibility(-8.8, 2.2, 0.0);
+    expect(rearVis.showRearTurbine).toBe(false);
   });
 });

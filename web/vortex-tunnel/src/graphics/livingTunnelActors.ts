@@ -37,6 +37,8 @@ export interface LivingTunnelMaterials {
 export interface LivingTunnelActorsHandle {
   readonly root: THREE.Group;
   readonly pitotGantryGroup: THREE.Group;
+  readonly pitotCeilingPylons: THREE.Group;
+  readonly pivCeilingRail: THREE.Mesh;
   readonly stereoPivWallRig: THREE.Group;
   readonly smokeRakeGroup: THREE.Group;
   readonly stingGroup: THREE.Group;
@@ -553,24 +555,39 @@ export function buildLivingTunnelActors(
   }
 
   // 3 Ceiling Suspension A-Frame Drop-Pylon Trusses rising to tunnel ceiling (y = 5.10m)
+  // Grouped separately so Top-Down / -Z side cutaway cleanly hides tall overhead struts!
+  const pitotCeilingPylons = new THREE.Group();
+  pitotCeilingPylons.name = "pitot-gantry-ceiling-pylons";
+  const pylonCarbonGeos: THREE.BufferGeometry[] = [];
+  const pylonTiGeos: THREE.BufferGeometry[] = [];
   for (const px of [-2.95, -0.55, 1.85]) {
     for (const dx of [-0.14, 0.14]) {
       const strut = new THREE.CylinderGeometry(0.028, 0.034, 2.86, 10);
       strut.translate(px + dx, 3.70, GANTRY_RAIL_Z);
-      railCarbonGeos.push(strut);
+      pylonCarbonGeos.push(strut);
     }
     // Diagonal titanium cross-braces stiffening the ceiling pylon
     for (const braceY of [2.95, 3.85, 4.65]) {
       const cross = new THREE.CylinderGeometry(0.014, 0.014, 0.34, 8);
       cross.rotateZ(Math.PI / 2);
       cross.translate(px, braceY, GANTRY_RAIL_Z);
-      railTitaniumGeos.push(cross);
+      pylonTiGeos.push(cross);
     }
     // Anodized-orange CNC clamp saddle anchoring beam to ceiling pylon
     const clampSaddle = new THREE.BoxGeometry(0.38, 0.12, 0.24);
     clampSaddle.translate(px, 2.38, GANTRY_RAIL_Z);
     railOrangeGeos.push(clampSaddle);
   }
+  const pylonCarbonMesh = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(pylonCarbonGeos)),
+    carbonHousingMat,
+  );
+  pylonCarbonMesh.castShadow = true;
+  pitotCeilingPylons.add(pylonCarbonMesh);
+  pitotCeilingPylons.add(
+    new THREE.Mesh(registry.track(mergeGeometriesSimple(pylonTiGeos)), titaniumMat),
+  );
+  pitotGantryGroup.add(pitotCeilingPylons);
 
   const railCarbonMesh = new THREE.Mesh(
     registry.track(mergeGeometriesSimple(railCarbonGeos)),
@@ -1001,9 +1018,12 @@ export function buildLivingTunnelActors(
     hanger.translate(cx, 3.79, 0);
     pivRailGeos.push(hanger);
   }
-  pivLaserGroup.add(
-    new THREE.Mesh(registry.track(mergeGeometriesSimple(pivRailGeos)), carbonHousingMat),
+  const pivCeilingRail = new THREE.Mesh(
+    registry.track(mergeGeometriesSimple(pivRailGeos)),
+    carbonHousingMat,
   );
+  pivCeilingRail.name = "piv-ceiling-traverse-rail";
+  pivLaserGroup.add(pivCeilingRail);
 
   // Motorized Nd:YAG 532nm Optical Sheet Emitter Head
   const pivHeadGroup = new THREE.Group();
@@ -1541,6 +1561,8 @@ export function buildLivingTunnelActors(
   return {
     root,
     pitotGantryGroup,
+    pitotCeilingPylons,
+    pivCeilingRail,
     stereoPivWallRig,
     smokeRakeGroup,
     stingGroup,

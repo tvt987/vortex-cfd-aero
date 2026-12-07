@@ -78,12 +78,46 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: Record<CameraMode, CameraPreset> = {
-  iso: { theta: 0.74, phi: 1.21, radius: 7.42, target: [-0.24, 0.74, -0.22] },
-  diffuser: { theta: 2.54, phi: 1.36, radius: 4.85, target: [-1.15, 0.42, 0.0] },
-  side: { theta: Math.PI / 2, phi: 1.44, radius: 6.10, target: [0.02, 0.52, 0.0] },
-  top: { theta: 0.05, phi: 0.24, radius: 6.85, target: [-0.15, 0.36, -0.25] },
-  vortex: { theta: 2.86, phi: 1.24, radius: 5.35, target: [-1.75, 0.66, 0.0] },
+  iso: { theta: 0.74, phi: 1.21, radius: 7.20, target: [-0.24, 0.74, -0.22] },
+  diffuser: { theta: 2.54, phi: 1.34, radius: 4.90, target: [-1.15, 0.48, 0.0] },
+  side: { theta: Math.PI / 2, phi: 1.40, radius: 6.40, target: [-0.10, 0.62, 0.0] },
+  top: { theta: Math.PI / 2, phi: 0.14, radius: 7.90, target: [-0.20, 0.36, -0.10] },
+  vortex: { theta: 2.86, phi: 1.22, radius: 5.35, target: [-1.75, 0.66, 0.0] },
 };
+
+export interface ChamberCutawayVisibility {
+  readonly showLeftWall: boolean;
+  readonly showRightWall: boolean;
+  readonly showCeiling: boolean;
+  readonly showLeftArches: boolean;
+  readonly showRightArches: boolean;
+  readonly showOverheadArches: boolean;
+  readonly showStereoPivWallRig: boolean;
+  readonly showRearTurbine: boolean;
+}
+
+/**
+ * Computes architectural one-way cutaway visibility for the enclosed rolling-road
+ * wind-tunnel chamber so dragging 360° around or orbiting above the F1 car NEVER
+ * lets a near wall, arch column, ceiling plenum, wall-mounted camera rig, or rear
+ * collector shroud obstruct the camera's sightline while keeping far walls solid.
+ */
+export function computeChamberCutawayVisibility(
+  camX: number,
+  camY: number,
+  camZ: number,
+): ChamberCutawayVisibility {
+  return {
+    showRightWall: camZ < 3.4,
+    showLeftWall: camZ > -3.4,
+    showCeiling: camY < 4.05,
+    showRightArches: camZ < 3.1,
+    showLeftArches: camZ > -3.1,
+    showOverheadArches: camY < 3.95,
+    showStereoPivWallRig: camZ > -2.9,
+    showRearTurbine: camX > -6.1,
+  };
+}
 
 interface RibbonPathSpec {
   points: THREE.Vector3[];
@@ -347,6 +381,15 @@ export class WindTunnel3DEngine {
   private readonly tunnelFloorMat: THREE.MeshStandardMaterial;
   private readonly rollingBeltMat: THREE.MeshStandardMaterial;
   private readonly ceilingLightMat: THREE.MeshBasicMaterial;
+  private readonly leftWallMesh: THREE.Mesh;
+  private readonly rightWallMesh: THREE.Mesh;
+  private readonly ceilingMesh: THREE.Mesh;
+  private readonly leftArchesMesh: THREE.Mesh;
+  private readonly rightArchesMesh: THREE.Mesh;
+  private readonly overheadArchesMesh: THREE.Mesh;
+  private readonly ceilingLightsMesh: THREE.Mesh;
+  private readonly collectorShroudMesh: THREE.Mesh;
+  private readonly collectorRingMesh: THREE.Mesh;
   private readonly turbineFanGroup: THREE.Group;
   private readonly streamlineMesh: THREE.Mesh;
   private readonly streamlineMat: THREE.ShaderMaterial;
@@ -370,11 +413,14 @@ export class WindTunnel3DEngine {
   private fwAngleCur = 0;
   private beltScrollOffset = 0;
   private isDragging = false;
+  private isPanning = false;
   private dragMovedPx = 0;
   private pointerDownX = 0;
   private pointerDownY = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist = 0;
   private lastAppliedLighting: TunnelLightingMode | null = null;
   private lastHoveredId: AeroComponentId | null = null;
   private lastCalloutSig = "";
@@ -400,7 +446,7 @@ export class WindTunnel3DEngine {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#090e18");
-    this.scene.fog = new THREE.Fog("#090e18", 11.5, 25.0);
+    this.scene.fog = new THREE.Fog("#090e18", 14.5, 32.0);
 
     const w = Math.max(container.clientWidth, 640);
     const h = Math.max(container.clientHeight, 480);
@@ -548,6 +594,8 @@ export class WindTunnel3DEngine {
     this.scene.add(floorFieldMesh);
 
     // Enclosed Perforated Acoustic Tunnel Side Walls & Ceiling Plenum
+    // Architectural ONE-WAY FrontSide culling + dynamic camera-side cutaway so orbiting 360° or
+    // overhead NEVER puts an opaque wall, arch pillar, or ceiling slab in front of the camera!
     this.tunnelWallMat = reg.track(
       new THREE.MeshStandardMaterial({
         color: "#334155",
@@ -557,26 +605,28 @@ export class WindTunnel3DEngine {
         metalnessMap: acousticWalls.metalnessMap,
         metalness: 0.68,
         roughness: 0.44,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
       }),
     );
     const wallSideGeo = reg.track(new THREE.PlaneGeometry(20, 5.2));
-    const leftWall = new THREE.Mesh(wallSideGeo, this.tunnelWallMat);
-    leftWall.position.set(0, 2.6, -4.6);
-    leftWall.receiveShadow = true;
-    this.scene.add(leftWall);
+    this.leftWallMesh = new THREE.Mesh(wallSideGeo, this.tunnelWallMat);
+    this.leftWallMesh.position.set(0, 2.6, -4.6);
+    this.leftWallMesh.receiveShadow = true;
+    this.scene.add(this.leftWallMesh);
 
-    const rightWall = new THREE.Mesh(wallSideGeo, this.tunnelWallMat);
-    rightWall.position.set(0, 2.6, 4.6);
-    rightWall.rotation.y = Math.PI;
-    this.scene.add(rightWall);
+    this.rightWallMesh = new THREE.Mesh(wallSideGeo, this.tunnelWallMat);
+    this.rightWallMesh.position.set(0, 2.6, 4.6);
+    this.rightWallMesh.rotation.y = Math.PI;
+    this.rightWallMesh.receiveShadow = true;
+    this.scene.add(this.rightWallMesh);
 
-    const ceilingMesh = new THREE.Mesh(reg.track(new THREE.PlaneGeometry(20, 9.4)), this.tunnelWallMat);
-    ceilingMesh.rotation.x = Math.PI / 2;
-    ceilingMesh.position.set(0, 5.2, 0);
-    this.scene.add(ceilingMesh);
+    this.ceilingMesh = new THREE.Mesh(reg.track(new THREE.PlaneGeometry(20, 9.4)), this.tunnelWallMat);
+    this.ceilingMesh.rotation.x = Math.PI / 2;
+    this.ceilingMesh.position.set(0, 5.2, 0);
+    this.scene.add(this.ceilingMesh);
 
-    // Sculpted Curved Chamfered Structural Wind-Tunnel Portal Arches (merged -> 1 draw call!)
+    // Sculpted Curved Chamfered Structural Wind-Tunnel Portal Arches
+    // Split into left columns, right columns, and overhead spans for seamless zero-obstruction cutaway!
     this.tunnelArchMat = reg.track(
       new THREE.MeshStandardMaterial({
         color: "#64748b",
@@ -590,23 +640,38 @@ export class WindTunnel3DEngine {
     this.ceilingLightMat = reg.track(
       new THREE.MeshBasicMaterial({
         color: new THREE.Color("#e8f7ff").multiplyScalar(1.55),
+        side: THREE.FrontSide,
         toneMapped: false,
       }),
     );
 
-    const archGeos: THREE.BufferGeometry[] = [];
+    const leftArchGeos: THREE.BufferGeometry[] = [];
+    const rightArchGeos: THREE.BufferGeometry[] = [];
+    const overheadArchGeos: THREE.BufferGeometry[] = [];
     const lightBarGeos: THREE.BufferGeometry[] = [];
     for (let x = -7.2; x <= 7.2; x += 2.4) {
-      const archCurve = new THREE.CatmullRomCurve3([
+      const leftLegCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(x, 0.0, -4.52),
-        new THREE.Vector3(x, 3.6, -4.45),
+        new THREE.Vector3(x, 1.9, -4.50),
+        new THREE.Vector3(x, 3.65, -4.44),
+      ]);
+      leftArchGeos.push(new THREE.TubeGeometry(leftLegCurve, 10, 0.095, 8, false));
+
+      const rightLegCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, 0.0, 4.52),
+        new THREE.Vector3(x, 1.9, 4.50),
+        new THREE.Vector3(x, 3.65, 4.44),
+      ]);
+      rightArchGeos.push(new THREE.TubeGeometry(rightLegCurve, 10, 0.095, 8, false));
+
+      const roofSpanCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x, 3.60, -4.45),
         new THREE.Vector3(x, 5.05, -3.2),
         new THREE.Vector3(x, 5.12, 0.0),
         new THREE.Vector3(x, 5.05, 3.2),
-        new THREE.Vector3(x, 3.6, 4.45),
-        new THREE.Vector3(x, 0.0, 4.52),
+        new THREE.Vector3(x, 3.60, 4.45),
       ]);
-      archGeos.push(new THREE.TubeGeometry(archCurve, 28, 0.095, 8, false));
+      overheadArchGeos.push(new THREE.TubeGeometry(roofSpanCurve, 18, 0.095, 8, false));
 
       // Overhead longitudinal softbox LED diffuser bars
       if (x < 6.0) {
@@ -618,24 +683,28 @@ export class WindTunnel3DEngine {
         }
       }
     }
-    const mergedArches = new THREE.Mesh(reg.track(mergeGeometriesSimple(archGeos)), this.tunnelArchMat);
-    this.scene.add(mergedArches);
-    const mergedLights = new THREE.Mesh(reg.track(mergeGeometriesSimple(lightBarGeos)), this.ceilingLightMat);
-    this.scene.add(mergedLights);
+    this.leftArchesMesh = new THREE.Mesh(reg.track(mergeGeometriesSimple(leftArchGeos)), this.tunnelArchMat);
+    this.scene.add(this.leftArchesMesh);
+    this.rightArchesMesh = new THREE.Mesh(reg.track(mergeGeometriesSimple(rightArchGeos)), this.tunnelArchMat);
+    this.scene.add(this.rightArchesMesh);
+    this.overheadArchesMesh = new THREE.Mesh(reg.track(mergeGeometriesSimple(overheadArchGeos)), this.tunnelArchMat);
+    this.scene.add(this.overheadArchesMesh);
+    this.ceilingLightsMesh = new THREE.Mesh(reg.track(mergeGeometriesSimple(lightBarGeos)), this.ceilingLightMat);
+    this.scene.add(this.ceilingLightsMesh);
 
     // Downstream Collector Nozzle Shroud + Colossal 12-Blade Wind-Tunnel Turbine Fan (x = -8.4)
     const shroudGeo = reg.track(new THREE.TorusGeometry(3.45, 0.34, 14, 48));
     shroudGeo.rotateY(Math.PI / 2);
-    const shroudMesh = new THREE.Mesh(shroudGeo, this.tunnelArchMat);
-    shroudMesh.position.set(-8.2, 2.45, 0);
-    this.scene.add(shroudMesh);
+    this.collectorShroudMesh = new THREE.Mesh(shroudGeo, this.tunnelArchMat);
+    this.collectorShroudMesh.position.set(-8.2, 2.45, 0);
+    this.scene.add(this.collectorShroudMesh);
 
     // Optical PIV Collector Velocity Field Ring (VolumetricFieldGLSL active custom shader!)
     const collectorRingGeo = reg.track(new THREE.CylinderGeometry(3.15, 3.15, 0.48, 40, 1, true));
     collectorRingGeo.rotateZ(Math.PI / 2);
-    const collectorRing = new THREE.Mesh(collectorRingGeo, this.collectorFieldMat);
-    collectorRing.position.set(-8.05, 2.45, 0);
-    this.scene.add(collectorRing);
+    this.collectorRingMesh = new THREE.Mesh(collectorRingGeo, this.collectorFieldMat);
+    this.collectorRingMesh.position.set(-8.05, 2.45, 0);
+    this.scene.add(this.collectorRingMesh);
 
     this.turbineFanGroup = new THREE.Group();
     this.turbineFanGroup.position.set(-8.55, 2.45, 0);
@@ -851,6 +920,16 @@ export class WindTunnel3DEngine {
       radius: p.radius,
       target: [...p.target] as [number, number, number],
     };
+    this.runtime.requestImmediateFrame();
+  }
+
+  public zoomBy(deltaRadius: number): void {
+    if (this.tourState.active) {
+      this.tourState = setTourActive(this.tourState, false);
+      this.callbacks.onTourCancel?.();
+    }
+    this.orbitTarget.radius = Math.max(2.6, Math.min(10.5, this.orbitTarget.radius + deltaRadius));
+    this.runtime.requestImmediateFrame();
   }
 
   private applyLightingMode(mode: TunnelLightingMode): void {
@@ -940,7 +1019,7 @@ export class WindTunnel3DEngine {
       }
     }
 
-    const alpha = animDt > 0 ? 1 - Math.exp(-(this.tourState.active ? 5.2 : 8.5) * animDt) : 0.35;
+    const alpha = animDt > 0 ? 1 - Math.exp(-(this.tourState.active ? 5.2 : 12.5) * animDt) : 0.45;
     let thetaDelta = this.orbitTarget.theta - this.orbitCurrent.theta;
     if (this.tourState.active) {
       thetaDelta = ((thetaDelta + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -954,12 +1033,28 @@ export class WindTunnel3DEngine {
     this.orbitCurrent.target[2] += (this.orbitTarget.target[2] - this.orbitCurrent.target[2]) * alpha;
 
     const { theta, phi, radius, target } = this.orbitCurrent;
-    this.camera.position.set(
-      target[0] + radius * Math.sin(phi) * Math.cos(theta),
-      target[1] + radius * Math.cos(phi),
-      target[2] + radius * Math.sin(phi) * Math.sin(theta),
-    );
+    const camX = target[0] + radius * Math.sin(phi) * Math.cos(theta);
+    const camY = target[1] + radius * Math.cos(phi);
+    const camZ = target[2] + radius * Math.sin(phi) * Math.sin(theta);
+    this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(target[0], target[1], target[2]);
+
+    // Dynamic architectural one-way cutaway so near walls, arch pillars, ceiling, wall camera rig,
+    // or rear collector shroud NEVER block the sightline at any 360° orbit, top-down, or zoom distance!
+    const cutaway = computeChamberCutawayVisibility(camX, camY, camZ);
+    this.leftWallMesh.visible = cutaway.showLeftWall;
+    this.rightWallMesh.visible = cutaway.showRightWall;
+    this.ceilingMesh.visible = cutaway.showCeiling;
+    this.ceilingLightsMesh.visible = cutaway.showCeiling;
+    this.leftArchesMesh.visible = cutaway.showLeftArches;
+    this.rightArchesMesh.visible = cutaway.showRightArches;
+    this.overheadArchesMesh.visible = cutaway.showOverheadArches;
+    this.livingActors.stereoPivWallRig.visible = cutaway.showStereoPivWallRig;
+    this.livingActors.pitotCeilingPylons.visible = cutaway.showCeiling && cutaway.showLeftArches;
+    this.livingActors.pivCeilingRail.visible = cutaway.showCeiling;
+    this.collectorShroudMesh.visible = cutaway.showRearTurbine;
+    this.collectorRingMesh.visible = cutaway.showRearTurbine;
+    this.turbineFanGroup.visible = cutaway.showRearTurbine;
 
     // 1b. Advance Wave 18 Living World Activity Director & evaluate smooth choreography
     const prevDirectorPhase = this.directorState.phase;
@@ -1187,17 +1282,48 @@ export class WindTunnel3DEngine {
     return null;
   }
 
+  private readonly onContextMenu = (ev: MouseEvent): void => {
+    ev.preventDefault();
+  };
+
   private readonly onPointerDown = (ev: PointerEvent): void => {
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this.activePointers.size === 2) {
+      const pts = Array.from(this.activePointers.values());
+      this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      this.isDragging = false;
+      this.isPanning = false;
+      this.runtime.renderer.domElement.setPointerCapture(ev.pointerId);
+      return;
+    }
     this.isDragging = true;
+    this.isPanning = ev.button === 2 || ev.button === 1 || ev.shiftKey;
     this.dragMovedPx = 0;
     this.pointerDownX = ev.clientX;
     this.pointerDownY = ev.clientY;
     this.lastPointerX = ev.clientX;
     this.lastPointerY = ev.clientY;
+    this.runtime.renderer.domElement.style.cursor = "grabbing";
     this.runtime.renderer.domElement.setPointerCapture(ev.pointerId);
   };
 
   private readonly onPointerMove = (ev: PointerEvent): void => {
+    if (this.activePointers.has(ev.pointerId)) {
+      this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    }
+
+    // Smooth 2-finger pinch-to-zoom on touchscreens
+    if (this.activePointers.size === 2) {
+      const pts = Array.from(this.activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (this.lastPinchDist > 0) {
+        const delta = (this.lastPinchDist - dist) * 0.018;
+        this.zoomBy(delta);
+      }
+      this.lastPinchDist = dist;
+      return;
+    }
+
     if (this.isDragging) {
       const dx = ev.clientX - this.lastPointerX;
       const dy = ev.clientY - this.lastPointerY;
@@ -1208,8 +1334,28 @@ export class WindTunnel3DEngine {
         this.tourState = setTourActive(this.tourState, false);
         this.callbacks.onTourCancel?.();
       }
-      this.orbitTarget.theta -= dx * 0.0075;
-      this.orbitTarget.phi = Math.max(0.20, Math.min(1.49, this.orbitTarget.phi - dy * 0.0055));
+      if (this.isPanning) {
+        const panScale = this.orbitCurrent.radius * 0.0014;
+        const theta = this.orbitCurrent.theta;
+        const rightX = Math.sin(theta);
+        const rightZ = -Math.cos(theta);
+        this.orbitTarget.target[0] = Math.max(
+          -2.5,
+          Math.min(2.5, this.orbitTarget.target[0] - dx * rightX * panScale),
+        );
+        this.orbitTarget.target[2] = Math.max(
+          -1.6,
+          Math.min(1.6, this.orbitTarget.target[2] - dx * rightZ * panScale),
+        );
+        this.orbitTarget.target[1] = Math.max(
+          0.22,
+          Math.min(1.85, this.orbitTarget.target[1] + dy * panScale),
+        );
+      } else {
+        // Natural OrbitControls turntable feel: drag right -> car turns right (+theta); drag down -> tilt overhead (-phi)
+        this.orbitTarget.theta += dx * 0.0072;
+        this.orbitTarget.phi = Math.max(0.14, Math.min(1.50, this.orbitTarget.phi - dy * 0.0058));
+      }
       if (this.state.paused) {
         this.runtime.requestImmediateFrame();
       }
@@ -1236,8 +1382,14 @@ export class WindTunnel3DEngine {
   };
 
   private readonly onPointerUp = (ev: PointerEvent): void => {
-    const wasClick = this.isDragging && this.dragMovedPx < 6;
+    this.activePointers.delete(ev.pointerId);
+    if (this.activePointers.size < 2) {
+      this.lastPinchDist = 0;
+    }
+    const wasClick = this.isDragging && !this.isPanning && this.dragMovedPx < 6;
     this.isDragging = false;
+    this.isPanning = false;
+    this.runtime.renderer.domElement.style.cursor = this.state.pitotActive ? "crosshair" : "grab";
     if (this.runtime.renderer.domElement.hasPointerCapture(ev.pointerId)) {
       this.runtime.renderer.domElement.releasePointerCapture(ev.pointerId);
     }
@@ -1257,16 +1409,12 @@ export class WindTunnel3DEngine {
   };
 
   private readonly onWheel = (ev: WheelEvent): void => {
-    if (!(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
+    // Desktop cockpit is locked 100vh (no outer page scroll), so direct mouse-wheel zooms cleanly!
+    // Narrow mobile/tablet stacked layouts still require modifier key so page scroll is never trapped.
+    const isDesktopCockpit = typeof window !== "undefined" && window.innerWidth >= 960;
+    if (!isDesktopCockpit && !(ev.ctrlKey || ev.metaKey || ev.altKey)) return;
     ev.preventDefault();
-    if (this.tourState.active) {
-      this.tourState = setTourActive(this.tourState, false);
-      this.callbacks.onTourCancel?.();
-    }
-    this.orbitTarget.radius = Math.max(3.2, Math.min(9.5, this.orbitTarget.radius + ev.deltaY * 0.0038));
-    if (this.state.paused) {
-      this.runtime.requestImmediateFrame();
-    }
+    this.zoomBy(ev.deltaY * 0.0038);
   };
 
   private attachPointerControls(): void {
@@ -1274,6 +1422,8 @@ export class WindTunnel3DEngine {
     el.addEventListener("pointerdown", this.onPointerDown);
     el.addEventListener("pointermove", this.onPointerMove);
     el.addEventListener("pointerup", this.onPointerUp);
+    el.addEventListener("pointercancel", this.onPointerUp);
+    el.addEventListener("contextmenu", this.onContextMenu);
     el.addEventListener("wheel", this.onWheel, { passive: false });
   }
 
@@ -1288,6 +1438,8 @@ export class WindTunnel3DEngine {
     el.removeEventListener("pointerdown", this.onPointerDown);
     el.removeEventListener("pointermove", this.onPointerMove);
     el.removeEventListener("pointerup", this.onPointerUp);
+    el.removeEventListener("pointercancel", this.onPointerUp);
+    el.removeEventListener("contextmenu", this.onContextMenu);
     el.removeEventListener("wheel", this.onWheel);
     this.runtime.dispose();
   }

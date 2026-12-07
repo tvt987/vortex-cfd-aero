@@ -276,6 +276,26 @@ const WindTunnel3D: React.FC<WindTunnel3DProps> = ({
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            className="vp-pill-btn"
+            onClick={() => engineRef.current?.zoomBy(-0.9)}
+            aria-label="Zoom in"
+            title="Zoom in"
+            data-testid="cam-zoom-in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="vp-pill-btn"
+            onClick={() => engineRef.current?.zoomBy(0.9)}
+            aria-label="Zoom out"
+            title="Zoom out"
+            data-testid="cam-zoom-out"
+          >
+            -
+          </button>
           <button type="button" className="vp-pill-btn" onClick={onResetCamera} title="R" data-testid="cam-reset">
             {t.hudResetCam}
           </button>
